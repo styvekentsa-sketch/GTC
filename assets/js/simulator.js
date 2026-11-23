@@ -38,6 +38,8 @@
 
   // Ouverture en mode « Vente » : devise de départ FCFA (le client remet des FCFA), comme le formulaire des reçus
   var state = { operation: 'Exchange', mode: 'sell', feeType: 'percent', lastEdited: 'send', sendAmount: NaN, fee: 0 };
+  // Devises en vigueur lors de la dernière saisie : un montant ne change jamais de devise en silence
+  var lastCur = { source: fSource.value, target: fTarget.value };
 
   /* ---------- Outils ---------- */
   var label = function (code) { return code === 'XAF' ? 'FCFA' : code; };
@@ -79,6 +81,30 @@
     fRate.value = String(round(r, 4)).replace('.', ',');
   };
 
+  /* ---------- Changement de devises ---------- */
+  // Le montant saisi garde sa devise : il passe dans le champ (envoyé / reçu) qui porte désormais cette devise,
+  // sinon les montants sont vidés (ex. 100 EUR ne deviennent pas 100 FCFA en passant de Vente à Achat).
+  // Des frais fixes sont convertis dans la nouvelle devise source au taux de la grille.
+  var carryAmounts = function () {
+    var s = fSource.value, t = fTarget.value;
+    var editedSend = state.lastEdited === 'send';
+    var value = (editedSend ? fSend : fReceive).value;
+    var cur = editedSend ? lastCur.source : lastCur.target;
+
+    if (state.feeType === 'fixed' && s !== lastCur.source) {
+      var f = num(fFee.value), r = unitRate(lastCur.source, s);
+      if (f > 0) fFee.value = isFinite(r) && r > 0 ? inputValue(f * r, s) : '';
+    }
+
+    fSend.value = '';
+    fReceive.value = '';
+    if (value !== '') {
+      if (cur === s)      { fSend.value = value;    state.lastEdited = 'send'; }
+      else if (cur === t) { fReceive.value = value; state.lastEdited = 'receive'; }
+    }
+    lastCur = { source: s, target: t };
+  };
+
   /* ---------- Calcul ---------- */
   var feeFor = function (send) {
     var v = num(fFee.value);
@@ -116,12 +142,41 @@
           receive = round(convert(net, rate), dec(t));
         } else { fSend.value = ''; }
       }
+    } else {
+      // Taux ou commission invalide : pas de montant calculé périmé dans l'autre champ
+      (state.lastEdited === 'send' ? fReceive : fSend).value = '';
     }
 
     var ok = send > 0 && receive > 0;
     state.sendAmount = ok ? send : NaN;
     state.fee = ok ? fee : 0;
+    showError(ok ? '' : errorFor(rate, feeVal, validFee, fee, send));
     render(ok, send, fee, net, receive);
+  };
+
+  // Raison pour laquelle aucun résultat n'est affiché (uniquement si un montant a été saisi)
+  var errorFor = function (rate, feeVal, validFee, fee, send) {
+    if (fSend.value === '' && fReceive.value === '') return '';
+    if (!(rate > 0)) return 'Saisissez un taux de change supérieur à 0.';
+    if (!validFee) {
+      return state.feeType === 'percent' && feeVal >= 100
+        ? 'La commission doit être inférieure à 100 %.'
+        : 'Commission invalide : saisissez un nombre positif.';
+    }
+    if (send > 0 && fee >= send) {
+      var asked = state.feeType === 'percent' ? fee : Math.max(fee, feeVal);   // frais saisis, non plafonnés
+      return 'Les frais (' + fmt(asked, fSource.value) + ') absorbent la totalité du montant envoyé.';
+    }
+    var typed = num((state.lastEdited === 'send' ? fSend : fReceive).value);
+    if (!(typed > 0)) return 'Saisissez un montant supérieur à 0.';
+    return 'Montant trop faible pour être converti.';
+  };
+
+  var showError = function (msg) {
+    var el = $('sim-error');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = !msg;
   };
 
   /* ---------- Affichage ---------- */
@@ -194,6 +249,7 @@
     var pair = DEFAULTS[key];
     fSource.value = pair[0];
     fTarget.value = pair[1];
+    carryAmounts();
     suggestRate();
     compute();
   };
@@ -233,7 +289,7 @@
   [fRate, fFee].forEach(function (el) { el.addEventListener('input', compute); });
   fDir.addEventListener('change', compute);
   [fSource, fTarget].forEach(function (el) {
-    el.addEventListener('change', function () { suggestRate(); compute(); });
+    el.addEventListener('change', function () { carryAmounts(); suggestRate(); compute(); });
   });
   $('sim-rate-suggest').addEventListener('click', function () { suggestRate(); compute(); });
 
@@ -241,6 +297,7 @@
     var tmp = fSource.value;
     fSource.value = fTarget.value;
     fTarget.value = tmp;
+    carryAmounts();
     suggestRate();
     compute();
   });

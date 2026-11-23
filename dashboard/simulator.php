@@ -110,6 +110,7 @@ dash_header('Simulateur Avancé', 'simulator');
                     <input id="sim-receive" class="sim-amount" inputmode="decimal" autocomplete="off" placeholder="0">
                 </div>
             </div>
+            <p class="field__error" id="sim-error" role="alert" hidden></p>
             <p class="field__hint">Saisissez l'un ou l'autre : le second montant se calcule instantanément.</p>
         </section>
 
