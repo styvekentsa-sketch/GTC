@@ -171,8 +171,21 @@
       fDir.options[1].text = '1 ' + t + ' = taux ' + s + ' (÷)';
     };
 
+    // Commission par défaut (Paramètres → Taux & commissions) : % du montant versé, recalculé en direct
+    // tant que l'agent n'a pas saisi lui-même la commission
+    var commission = parseFloat(invForm.getAttribute('data-commission')) || 0;
+    var feesAuto = !!fFees && commission > 0 && commission < 100;
+    var applyCommission = function () {
+      if (!feesAuto || (isPayment && isPayment())) return;
+      var a = num(fAmount.value);
+      var d = decimals[fSource.value] != null ? decimals[fSource.value] : 2;
+      var f = a > 0 ? Math.round(a * commission / 100 * Math.pow(10, d)) / Math.pow(10, d) : 0;
+      fFees.value = String(f).replace('.', ',');
+    };
+
     var compute = function () {
       updateDirectionLabels();
+      applyCommission();
       var a = num(fAmount.value), r = num(fRate.value);
       var f = fFees && fFees.value !== '' ? num(fFees.value) : 0;
       if (!(a > 0) || !(r > 0) || isNaN(f) || f < 0 || f >= a) {
@@ -277,7 +290,7 @@
       compute();
     });
     fAmount.addEventListener('input', compute);
-    if (fFees) fFees.addEventListener('input', compute);
+    if (fFees) fFees.addEventListener('input', function () { feesAuto = false; compute(); });   // saisie manuelle : prioritaire
     fDir.addEventListener('change', compute);
     [fSource, fTarget].forEach(function (el) {
       el.addEventListener('change', function () {

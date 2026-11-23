@@ -779,7 +779,7 @@ dash_header('Paramètres', 'settings');
             <div class="field">
                 <label for="r-commission">Commission de guichet par défaut (%)</label>
                 <input id="r-commission" name="commission_percent" inputmode="decimal" value="<?= $val('commission_percent', str_replace('.', ',', $s['commission_percent'])) ?>"<?= $inv('commission_percent') ?>>
-                <small class="field__hint">Préremplie dans le simulateur avancé ; modifiable à chaque opération.</small>
+                <small class="field__hint">Appliquée automatiquement aux nouveaux reçus de caisse (en % du montant versé) et au simulateur avancé ; modifiable à chaque opération. 0 = aucune commission.</small>
                 <?= $err('commission_percent') ?>
             </div>
             <div class="form-actions"><button type="submit" class="btn btn--primary"><?= icon('check') ?> Enregistrer</button></div>

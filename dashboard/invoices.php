@@ -547,6 +547,9 @@ $printers = printers_list(true);
 if (!in_array((int) $form['printer_id'], array_map('intval', array_column($printers, 'id')), true)) {
     $form['printer_id'] = (int) ($printers[0]['id'] ?? 0);   // imprimante par défaut (première de la liste)
 }
+// Commission de guichet par défaut (Paramètres → Taux & commissions) : appliquée en direct à un nouveau reçu,
+// jamais à un formulaire renvoyé avec erreurs ni à des frais déjà repris du simulateur
+$autoCommission = empty($errors) && query('fees') === '' ? max(0.0, (float) setting('commission_percent', '0')) : 0.0;
 $recent = db_all('SELECT * FROM invoices ORDER BY id DESC LIMIT 10');
 $err = fn (string $k) => isset($errors[$k]) ? '<small class="field__error">' . e($errors[$k]) . '</small>' : '';
 $inv = fn (string $k) => isset($errors[$k]) ? ' aria-invalid="true"' : '';
@@ -575,6 +578,7 @@ dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
       data-rates-updated="<?= e(company_rates_updated_label()) ?>"
       data-rates-api="rates-api.php"
       data-payment-ops="<?= e(json_encode(PAYMENT_OPERATIONS)) ?>"
+      data-commission="<?= e((string) $autoCommission) ?>"
       data-decimals="<?= e(json_encode(array_map(fn ($c) => $c['decimals'], DASH_CURRENCIES))) ?>">
     <?= csrf_field() ?>
     <input type="hidden" name="op" value="save">
@@ -673,6 +677,9 @@ dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
             <div class="field" data-exchange-only>
                 <label for="fees">Commission / frais <small class="field__hint">(en devise source)</small></label>
                 <input id="fees" name="fees" inputmode="decimal" autocomplete="off" value="<?= e((string) ($form['fees'] ?? '0')) ?>"<?= $inv('fees') ?>>
+                <?php if ($autoCommission > 0): ?>
+                    <small class="field__hint" id="fees-hint">Commission par défaut : <?= e(str_replace('.', ',', (string) $autoCommission)) ?> % du montant versé (Paramètres → Taux &amp; commissions), modifiable.</small>
+                <?php endif; ?>
                 <?= $err('fees') ?>
             </div>
             <div class="field">
