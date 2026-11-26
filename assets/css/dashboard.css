@@ -2629,3 +2629,18 @@ a.stat--link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
 .settings__sysinfo > div:last-child { display: block; }
 .settings__sysinfo > div:last-child dd { margin-top: 0.4rem; text-align: left; }
 @media (max-width: 1100px) { .settings-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Sauvegarde automatique vers S-Drive (dashboard/backups.php) */
+.cloud-backup__grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1.5rem; align-items: start; }
+.cloud-backup__form { display: grid; gap: 1rem; }
+.cloud-backup__when { display: flex; gap: 0.5rem; }
+.cloud-backup__when select { flex: 1; min-width: 0; }
+.cloud-backup__status { display: grid; gap: 0.875rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; }
+.cloud-backup__status .detail-list dd { display: flex; flex-direction: column; align-items: flex-end; gap: 0.125rem; }
+.cloud-backup__error { margin: 0; padding: 0.625rem 0.75rem; border-radius: 8px; background: #FDECEC; color: #B42318; font-size: 0.8125rem; display: flex; gap: 0.5rem; align-items: flex-start; }
+.cloud-backup__error svg { flex: 0 0 auto; margin-top: 2px; }
+.cloud-backup__history { margin-top: 1.25rem; }
+.cloud-backup__history .cell-sub { display: block; margin-top: 0.125rem; }
+@media (max-width: 900px) {
+    .cloud-backup__grid { grid-template-columns: 1fr; }
+}
