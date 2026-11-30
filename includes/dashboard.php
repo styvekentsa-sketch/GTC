@@ -401,6 +401,7 @@ function dash_modules(): array
         $modules['partners'] = ['href' => 'partners.php', 'icon' => 'hand',   'label' => 'Partenaires',  'title' => 'Partenaires',       'desc' => 'Logos des partenaires du site', 'tone' => 'magenta'];
         $modules['users']    = ['href' => 'users.php',    'icon' => 'shield', 'label' => 'Utilisateurs', 'title' => 'Utilisateurs',      'desc' => 'Comptes et droits d\'accès',    'tone' => 'blue'];
         $modules['activity'] = ['href' => 'activity.php', 'icon' => 'history', 'label' => "Journal d'activité", 'title' => "Journal d'activité", 'desc' => 'Qui a fait quoi, et quand', 'tone' => 'green'];
+        $modules['sdrive']   = ['href' => 'sdrive.php',   'icon' => 'cloud', 'label' => 'S-Drive', 'title' => 'S-Drive', 'desc' => 'Documents envoyés au cloud en temps réel', 'tone' => 'blue'];
         $modules['backups']  = ['href' => 'backups.php',  'icon' => 'archive', 'label' => 'Sauvegardes', 'title' => 'Sauvegardes', 'desc' => 'Base de données : historique et restauration', 'tone' => 'magenta'];
     }
     return $modules;

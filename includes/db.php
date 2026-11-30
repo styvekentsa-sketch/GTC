@@ -306,6 +306,10 @@ function db_ensure_schema(PDO $pdo): void
     if (!db_column_exists($pdo, 'commercial_invoices', 'vault_client_id')) {
         db_link_vault_columns($pdo, 'commercial_invoices', false);
     }
+    if (!db_table_exists($pdo, 'sdrive_documents')) {
+        // Connexion temps réel avec S-Drive : file d'envoi, webhooks reçus, documents déposés (includes/sdrive.php)
+        db_install_sdrive($pdo);
+    }
     // Changement de mot de passe plus jamais imposé à la connexion : annule le statut « provisoire »
     // des comptes existants (une seule fois : plus aucun code ne remet ce champ à 1)
     if ($pdo->query('SELECT 1 FROM users WHERE must_change_password <> 0 LIMIT 1')->fetchColumn()) {
@@ -1351,6 +1355,53 @@ function db_install_company_rates(PDO $pdo): void
             updated_at " . ($mysql ? 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP' : 'TEXT DEFAULT CURRENT_TIMESTAMP') . ",
             updated_by {$fk} NULL
         ){$suffix}");
+}
+
+/** Connexion S-Drive. sdrive_documents est créée en dernier : sa présence indique une installation complète. */
+function db_install_sdrive(PDO $pdo): void
+{
+    ['pk' => $pk, 'fk' => $fk, 'dt' => $dt, 'suffix' => $suffix] = db_types();
+    $mysql = DB_DRIVER === 'mysql';
+    $index = fn (string $mysqlSql): string => $mysql ? ', ' . $mysqlSql : '';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS sdrive_outbox (
+        id {$pk},
+        event_id VARCHAR(64) NOT NULL UNIQUE,
+        kind VARCHAR(10) NOT NULL,
+        type VARCHAR(60) NOT NULL,
+        entity VARCHAR(30) NOT NULL,
+        entity_id {$fk} NULL,
+        payload TEXT NULL,
+        status VARCHAR(10) NOT NULL,
+        attempts INT NOT NULL DEFAULT 0,
+        next_attempt_at {$dt} NOT NULL,
+        last_error VARCHAR(255) NULL,
+        created_at {$dt} NOT NULL,
+        sent_at {$dt} NULL" . $index('INDEX idx_sdrive_due (kind, status, next_attempt_at)') . "
+    ){$suffix}");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS sdrive_inbox (
+        id {$pk},
+        delivery_id VARCHAR(40) NOT NULL UNIQUE,
+        type VARCHAR(60) NOT NULL,
+        payload TEXT NULL,
+        received_at {$dt} NOT NULL
+    ){$suffix}");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS sdrive_documents (
+        id {$pk},
+        entity VARCHAR(30) NOT NULL,
+        entity_id {$fk} NOT NULL,
+        label VARCHAR(255) NULL,
+        remote_path VARCHAR(500) NOT NULL,
+        remote_id VARCHAR(40) NULL,
+        size INT NOT NULL DEFAULT 0,
+        status VARCHAR(10) NOT NULL,
+        gone_item VARCHAR(40) NULL,
+        synced_at {$dt} NULL,
+        UNIQUE (entity, entity_id)" . $index('INDEX idx_sdrive_remote (remote_id)') . "
+    ){$suffix}");
+    if (!$mysql) {
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sdrive_due ON sdrive_outbox (kind, status, next_attempt_at)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_sdrive_remote ON sdrive_documents (remote_id)');
+    }
 }
 
 /** Rôles des comptes (libellés : USER_ROLES dans includes/dashboard.php). */

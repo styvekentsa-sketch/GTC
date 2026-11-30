@@ -45,6 +45,7 @@ const ACTIVITY_ENTITIES = [
     'session'    => 'Session',
     'database'   => 'Base de données',
     'cash'       => 'Caisse',
+    'sdrive'     => 'Connexion S-Drive',
 ];
 
 const ACTIVITY_KEEP_DAYS = 730;   // historique conservé : 2 ans (purge automatique, voir activity_log())
@@ -74,6 +75,13 @@ function activity_log(string $action, string $entity, ?int $entityId = null, str
         }
     } catch (Throwable $e) {
         error_log('[GTC] Journal d\'activité : ' . $e->getMessage());
+    }
+    // Connexion temps réel avec S-Drive (includes/sdrive.php) : mise en file, envoi après la réponse
+    try {
+        require_once __DIR__ . '/sdrive.php';
+        sdrive_on_activity($action, $entity, $entityId, $label, $details, $user);
+    } catch (Throwable $e) {
+        error_log('[GTC S-Drive] ' . $e->getMessage());
     }
     // Rapport d'activité par e-mail au propriétaire (includes/activity_mail.php) : n'interrompt jamais l'action
     try {
