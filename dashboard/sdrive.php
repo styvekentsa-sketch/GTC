@@ -1,7 +1,7 @@
 <?php
 /**
  * Connexion temps réel avec S-Drive (cloud privé de l'entreprise) — administrateurs. Moteur : includes/sdrive.php.
- *   - relier / couper la connexion (code créé dans S-Drive → Console → Intégrations) ;
+ *   - relier / couper la connexion (code créé dans S-Drive → Tableau de bord → Intégrations) ;
  *   - choisir ce qui est transmis ; envoyer les documents manquants ; relancer les échecs ;
  *   - suivre les échanges en direct (dashboard/sdrive-api.php, assets/js/sdrive-live.js).
  * La sauvegarde hebdomadaire complète reste dans Sauvegardes (dashboard/backups.php).
@@ -83,7 +83,7 @@ dash_header('S-Drive', 'sdrive', ['assets/css/sdrive.css']);
             <h2 class="panel__title"><?= icon('cloud') ?> Relier le Dashboard à S-Drive</h2>
             <p class="sdrive-lead">Vos reçus, factures et courriers arrivent dans votre cloud dès leur création, et le Dashboard est prévenu de ce qui change dans S-Drive.</p>
             <ol class="sdrive-steps">
-                <li>Dans S-Drive, ouvrez <strong>Console → Intégrations</strong> et cliquez sur <strong>Connecter une application</strong>.</li>
+                <li>Dans S-Drive, ouvrez <strong>Tableau de bord → Intégrations</strong> et cliquez sur <strong>Connecter une application</strong>.</li>
                 <li>Copiez le <strong>code de connexion</strong> affiché (il n'est montré qu'une fois).</li>
                 <li>Collez-le ici.</li>
             </ol>

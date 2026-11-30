@@ -8,7 +8,7 @@
  *   S-Drive → GTC   api-sdrive.php reçoit les webhooks (signature HMAC vérifiée, doublons écartés : sdrive_inbox).
  *
  * Réglages : Dashboard → S-Drive (dashboard/sdrive.php). La connexion se fait avec un « code de connexion » créé dans
- * S-Drive → Console → Intégrations ; il contient l'adresse, la clé d'API et le secret des webhooks, stockés chiffrés
+ * S-Drive → Tableau de bord → Intégrations ; il contient l'adresse, la clé d'API et le secret des webhooks, stockés chiffrés
  * (AES-256-GCM, clé hors base : cloud_encrypt(), includes/cloud_backup.php).
  *
  * Jamais transmis en événement : GTC-Vault (KYC), comptes, sessions, messages du site, adresses IP.
