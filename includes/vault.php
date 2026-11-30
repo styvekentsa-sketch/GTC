@@ -200,6 +200,13 @@ function vault_audit(string $action, ?array $client, ?int $documentId, string $d
     } catch (Throwable $e) {
         error_log('[GTC-Vault audit] ' . $action . ' — ' . $details . ' — ' . $e->getMessage());
     }
+    // Dossiers KYC déposés chiffrés dans S-Drive (includes/sdrive_vault.php), si l'option est activée
+    try {
+        require_once __DIR__ . '/sdrive_vault.php';
+        sdrive_on_vault($action, $client);
+    } catch (Throwable $e) {
+        error_log('[GTC-Vault] S-Drive : ' . $e->getMessage());
+    }
     // Rapport d'activité par e-mail au propriétaire (includes/activity_mail.php)
     try {
         require_once __DIR__ . '/activity_mail.php';

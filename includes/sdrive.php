@@ -11,7 +11,8 @@
  * S-Drive → Tableau de bord → Intégrations ; il contient l'adresse, la clé d'API et le secret des webhooks, stockés chiffrés
  * (AES-256-GCM, clé hors base : cloud_encrypt(), includes/cloud_backup.php).
  *
- * Jamais transmis en événement : GTC-Vault (KYC), comptes, sessions, messages du site, adresses IP.
+ * GTC-Vault : dossiers KYC déposés en archives chiffrées, seulement si l'option est activée (includes/sdrive_vault.php).
+ * Jamais transmis : comptes, sessions, messages du site, adresses IP.
  * Documentation de l'API : S-Drive, docs/API-INTEGRATIONS.md.
  */
 
@@ -221,6 +222,7 @@ function sdrive_disconnect(): void
     }
     settings_save(['sdrive_url' => '', 'sdrive_key' => '', 'sdrive_secret' => '', 'sdrive_state' => '']);
     db_query("DELETE FROM sdrive_outbox WHERE status <> 'sent'");
+    settings_save(['sdrive_vault' => '0']);   // à réactiver explicitement après une nouvelle connexion
 }
 
 /* ==========================================================================
@@ -276,13 +278,30 @@ function sdrive_enqueue(string $kind, string $type, string $entity, ?int $entity
 /** Met le PDF d'un document en file (une seule fois : le PDF est produit au moment de l'envoi, donc à jour). */
 function sdrive_queue_document(string $entity, int $id): bool
 {
-    if (!isset(SDRIVE_DOCUMENTS[$entity]) || sdrive_setting('sdrive_documents', '1') !== '1') {
+    if ($entity === 'kyc_client') {
+        require_once __DIR__ . '/sdrive_vault.php';
+        if (!sdrive_vault_enabled()) {
+            return false;
+        }
+    } elseif (!isset(SDRIVE_DOCUMENTS[$entity]) || sdrive_setting('sdrive_documents', '1') !== '1') {
         return false;
     }
-    if (db_value("SELECT 1 FROM sdrive_outbox WHERE kind = 'document' AND entity = ? AND entity_id = ? AND status = 'pending'", [$entity, $id])) {
+    if (db_value("SELECT 1 FROM sdrive_outbox WHERE kind = 'document' AND type = 'document.upload' AND entity = ? AND entity_id = ? AND status = 'pending'", [$entity, $id])) {
         return false;
     }
     sdrive_enqueue('document', 'document.upload', $entity, $id, []);
+    return true;
+}
+
+/** Demande le retrait d'un document déposé. false = il n'a jamais été déposé. */
+function sdrive_queue_delete(string $entity, int $id): bool
+{
+    db_query("DELETE FROM sdrive_outbox WHERE kind = 'document' AND type = 'document.upload' AND entity = ? AND entity_id = ? AND status IN ('pending', 'failed')", [$entity, $id]);
+    $doc = db_one('SELECT * FROM sdrive_documents WHERE entity = ? AND entity_id = ?', [$entity, $id]);
+    if (!$doc || db_value("SELECT 1 FROM sdrive_outbox WHERE kind = 'document' AND type = 'document.delete' AND entity = ? AND entity_id = ? AND status <> 'sent'", [$entity, $id])) {
+        return false;
+    }
+    sdrive_enqueue('document', 'document.delete', $entity, $id, ['title' => (string) $doc['label']]);
     return true;
 }
 
@@ -297,6 +316,10 @@ function sdrive_queue_missing(): int
         foreach ($ids as $r) {
             $n += (int) sdrive_queue_document($entity, (int) $r['id']);
         }
+    }
+    require_once __DIR__ . '/sdrive_vault.php';
+    if (sdrive_vault_enabled()) {
+        $n += sdrive_vault_queue_all(false);
     }
     return $n;
 }
@@ -437,10 +460,23 @@ function sdrive_send_events(array $rows, array &$r): bool
 /** Dépose le PDF d'un document. false = S-Drive indisponible, inutile de continuer. */
 function sdrive_send_document(array $row, array &$r): bool
 {
+    if ($row['type'] === 'document.delete') {
+        return sdrive_send_delete($row, $r);
+    }
+    $kyc = $row['entity'] === 'kyc_client';
     try {
-        $doc = sdrive_document_pdf((string) $row['entity'], (int) $row['entity_id']);
+        if ($kyc) {
+            require_once __DIR__ . '/sdrive_vault.php';
+            if (!sdrive_vault_enabled()) {   // option désactivée entre-temps
+                sdrive_mark_sent([$row], 'transmission de GTC-Vault désactivée');
+                return true;
+            }
+            $doc = sdrive_vault_archive((int) $row['entity_id']);
+        } else {
+            $doc = sdrive_document_pdf((string) $row['entity'], (int) $row['entity_id']);
+        }
     } catch (Throwable $e) {
-        sdrive_mark_failed([$row], new SdriveException('PDF impossible à produire : ' . $e->getMessage(), 400));
+        sdrive_mark_failed([$row], new SdriveException(($kyc ? 'archive impossible à produire : ' : 'PDF impossible à produire : ') . $e->getMessage(), 400));
         $r['failed']++;
         return true;
     }
@@ -452,7 +488,7 @@ function sdrive_send_document(array $row, array &$r): bool
     // Un document déjà déposé garde son emplacement (même renommé ou rangé ailleurs dans S-Drive)
     $path = $known['remote_path'] ?? $doc['path'];
     try {
-        $f = sdrive_api('PUT', '/files?path=' . rawurlencode($path), ['body' => $doc['pdf'], 'timeout' => 60]);
+        $f = sdrive_api('PUT', '/files?path=' . rawurlencode($path), ['body' => $doc['pdf'], 'timeout' => 120]);
         if (($f['size'] ?? -1) !== strlen($doc['pdf'])) {
             throw new SdriveException('taille reçue différente', 502);
         }
@@ -464,6 +500,35 @@ function sdrive_send_document(array $row, array &$r): bool
                 [...$values, $row['entity'], $row['entity_id']]);
         }
         db_query('UPDATE sdrive_outbox SET payload = ? WHERE id = ?', [json_encode(['title' => $doc['label'], 'path' => $path], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $row['id']]);
+        sdrive_mark_sent([$row]);
+        $r['sent']++;
+        // Dossier KYC supprimé pendant l'envoi : il ne doit pas rester dans S-Drive
+        if ($kyc && !db_value('SELECT 1 FROM clients WHERE id = ?', [$row['entity_id']])) {
+            sdrive_queue_delete('kyc_client', (int) $row['entity_id']);
+        }
+        return true;
+    } catch (SdriveException $e) {
+        sdrive_mark_failed([$row], $e);
+        $r['failed']++;
+        return $e->permanent();
+    }
+}
+
+/** Retire un document de S-Drive (corbeille S-Drive, 30 jours). Déjà absent = réussi. */
+function sdrive_send_delete(array $row, array &$r): bool
+{
+    $doc = db_one('SELECT * FROM sdrive_documents WHERE entity = ? AND entity_id = ?', [$row['entity'], $row['entity_id']]);
+    try {
+        if ($doc) {
+            try {
+                sdrive_api('DELETE', '/files?path=' . rawurlencode((string) $doc['remote_path']), ['timeout' => 20]);
+            } catch (SdriveException $e) {
+                if ($e->status !== 404) {
+                    throw $e;
+                }
+            }
+            db_query('DELETE FROM sdrive_documents WHERE id = ?', [$doc['id']]);
+        }
         sdrive_mark_sent([$row]);
         $r['sent']++;
         return true;
@@ -720,8 +785,10 @@ function sdrive_feed(int $limit = 40): array
         $p = json_decode((string) $r['payload'], true) ?: [];
         $title = (string) ($p['title'] ?? '');
         if ($r['kind'] === 'document') {
-            $title = 'PDF déposé · ' . ($title !== '' ? $title : (ACTIVITY_ENTITIES[$r['entity']] ?? $r['entity']) . ' n° ' . $r['entity_id']);
-            $title = $r['status'] === 'sent' ? $title : str_replace('PDF déposé', 'PDF à déposer', $title);
+            $title = $title !== '' ? $title : (ACTIVITY_ENTITIES[$r['entity']] ?? $r['entity']) . ' n° ' . $r['entity_id'];
+            $what  = $r['entity'] === 'kyc_client' ? 'Archive chiffrée' : 'PDF';
+            $title = ($r['type'] === 'document.delete' ? ($r['status'] === 'sent' ? 'Retiré de S-Drive' : 'À retirer de S-Drive')
+                : $what . ($r['status'] === 'sent' ? ($what === 'PDF' ? ' déposé' : ' déposée') : ' à déposer')) . ' · ' . $title;
         }
         $out[] = [
             'id' => 'o' . $r['id'], 'dir' => 'out', 'at' => $r['sent_at'] ?: $r['created_at'], 'title' => $title ?: $r['type'],

@@ -8,6 +8,7 @@
  */
 require_once __DIR__ . '/../includes/dashboard.php';
 require_once __DIR__ . '/../includes/sdrive.php';
+require_once __DIR__ . '/../includes/sdrive_vault.php';   // dossiers KYC, archives chiffrées
 
 $user = require_login();
 require_role('admin');
@@ -19,9 +20,54 @@ const SDRIVE_SWITCHES = [
     'sdrive_stream_finance'   => ['Taux et caisse', 'Changements de taux, clôtures de caisse.'],
 ];
 
+/** Le mot de passe saisi est-il celui du compte connecté ? (échec inscrit au journal) */
+function sdrive_confirm_password(array $user): bool
+{
+    $ok = password_verify((string) ($_POST['account_password'] ?? ''), (string) db_value('SELECT password FROM users WHERE id = ?', [$user['id']]));
+    if (!$ok) {
+        sleep(1);   // ralentit les essais
+        activity_log('security', 'sdrive', null, 'Mot de passe des archives GTC-Vault : accès refusé');
+        flash('error', 'Mot de passe de votre compte incorrect.');
+    }
+    return $ok;
+}
+
+$vaultPassword = null;   // affiché une fois, sur cette réponse seulement (jamais en session)
+
 if (is_post()) {
     csrf_verify();
     switch (post('op')) {
+        case 'vault_on':
+            try {
+                $n = sdrive_vault_enable();
+                sdrive_flush_after_response();
+                activity_log('security', 'sdrive', null, 'Transmission de GTC-Vault activée', ['dossiers' => $n, 'format' => 'archives chiffrées AES-256']);
+                flash('success', 'GTC-Vault est transmis à S-Drive, chiffré (' . $n . ' dossier' . ($n > 1 ? 's' : '') . ' en cours d\'envoi). Affichez le mot de passe des archives et gardez-le en lieu sûr.');
+            } catch (RuntimeException $e) {
+                flash('error', $e->getMessage());
+            }
+            break;
+        case 'vault_off':
+            settings_save(['sdrive_vault' => '0']);
+            $n = isset($_POST['remove']) ? sdrive_vault_remove_all() : 0;
+            sdrive_flush_after_response();
+            activity_log('security', 'sdrive', null, 'Transmission de GTC-Vault désactivée', ['retirés de S-Drive' => $n]);
+            flash('success', 'GTC-Vault n\'est plus transmis.' . (isset($_POST['remove']) ? ' ' . $n . ' dossier' . ($n > 1 ? 's' : '') . ' en cours de retrait (corbeille S-Drive, 30 jours).' : ' Les archives déjà déposées restent dans S-Drive.'));
+            break;
+        case 'vault_show':
+            if (sdrive_confirm_password($user)) {
+                activity_log('security', 'sdrive', null, 'Mot de passe des archives GTC-Vault affiché');
+                $vaultPassword = sdrive_secret('sdrive_vault_secret');
+            }
+            break;
+        case 'vault_renew':
+            if (sdrive_confirm_password($user)) {
+                $n = sdrive_vault_renew();
+                sdrive_flush_after_response();
+                activity_log('security', 'sdrive', null, 'Mot de passe des archives GTC-Vault changé', ['dossiers renvoyés' => $n]);
+                $vaultPassword = sdrive_secret('sdrive_vault_secret');
+            }
+            break;
         case 'connect':
             try {
                 $r = sdrive_connect((string) ($_POST['code'] ?? ''));
@@ -62,7 +108,9 @@ if (is_post()) {
             flash('success', $n . ' envoi' . ($n > 1 ? 's' : '') . ' relancé' . ($n > 1 ? 's' : '') . '.');
             break;
     }
-    redirect('sdrive.php');
+    if ($vaultPassword === null) {
+        redirect('sdrive.php');
+    }
 }
 
 $connected = sdrive_connected();
@@ -72,6 +120,9 @@ $beat      = (int) ($state['heartbeat_at'] ?? 0);
 $cronOk    = $beat > time() - 600;
 [$tone, $label, $text] = sdrive_health();
 $n    = sdrive_numbers();
+$vaultOn    = sdrive_vault_enabled();
+$vaultCount = (int) db_value("SELECT COUNT(*) FROM sdrive_documents WHERE entity = 'kyc_client' AND status = 'synced'");
+$vaultTotal = (int) db_value('SELECT COUNT(*) FROM clients');
 $cron = '* * * * *  php ' . str_replace('\\', '/', (string) realpath(__DIR__ . '/../tools/sdrive-sync.php'));
 
 dash_header('S-Drive', 'sdrive', ['assets/css/sdrive.css']);
@@ -148,9 +199,45 @@ dash_header('S-Drive', 'sdrive', ['assets/css/sdrive.css']);
                         <span><strong><?= e($title) ?></strong><small><?= e($hint) ?></small></span>
                     </label>
                 <?php endforeach; ?>
-                <p class="field__hint">GTC-Vault, comptes, connexions et messages ne sont jamais transmis.</p>
+                <p class="field__hint">Comptes, connexions et messages ne sont jamais transmis.</p>
                 <button class="btn btn--primary"><?= icon('check') ?> Enregistrer</button>
             </form>
+
+            <section class="panel sdrive-tools" id="vault">
+                <header class="panel__head"><h2 class="panel__title">GTC-Vault (KYC)</h2>
+                    <?php if ($vaultOn): ?><span class="badge badge--success">Transmis, chiffré</span><?php else: ?><span class="badge badge--muted">Non transmis</span><?php endif; ?></header>
+                <?php if ($vaultPassword !== null): ?>
+                    <div class="sdrive-secret" role="status">
+                        <strong>Mot de passe des archives</strong>
+                        <code><?= e($vaultPassword) ?></code>
+                        <small>Notez-le en lieu sûr, hors de S-Drive. Il disparaît en quittant cette page.</small>
+                    </div>
+                <?php endif; ?>
+                <?php if (!$vaultOn): ?>
+                    <p class="cell-sub">Chaque dossier client (fiche, pièces d'identité, photo) est déposé dans une archive ZIP chiffrée AES-256. Un dossier supprimé ici est aussi retiré de S-Drive.</p>
+                    <form method="post"><?= csrf_field() ?><input type="hidden" name="op" value="vault_on">
+                        <button class="btn btn--primary btn--block" data-confirm="Transmettre les <?= $vaultTotal ?> dossier(s) KYC à S-Drive, en archives chiffrées ?"><?= icon('lock') ?> Transmettre GTC-Vault</button></form>
+                <?php else: ?>
+                    <p class="cell-sub"><?= $vaultCount ?> dossier<?= $vaultCount > 1 ? 's' : '' ?> sur <?= $vaultTotal ?> dans « <?= e(SDRIVE_VAULT_FOLDER) ?> ». Les archives s'ouvrent avec 7-Zip ou WinRAR.</p>
+                <?php endif; ?>
+                <?php if ($vaultOn || $vaultCount > 0): ?>
+                    <form method="post" class="form" autocomplete="off">
+                        <?= csrf_field() ?>
+                        <div class="field">
+                            <label for="sd-pw">Votre mot de passe GTC</label>
+                            <input id="sd-pw" name="account_password" type="password" required autocomplete="current-password">
+                        </div>
+                        <button class="btn btn--ghost btn--block" name="op" value="vault_show"><?= icon('eye') ?> Afficher le mot de passe des archives</button>
+                        <?php if ($vaultOn): ?><button class="btn btn--ghost btn--block" name="op" value="vault_renew" data-confirm="Créer un nouveau mot de passe et renvoyer toutes les archives ? Les copies déjà téléchargées gardent l'ancien."><?= icon('refresh') ?> Changer ce mot de passe</button><?php endif; ?>
+                    </form>
+                    <form method="post">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="op" value="vault_off">
+                        <label class="check"><input type="checkbox" name="remove" value="1"> <span>Retirer aussi les archives de S-Drive</span></label>
+                        <button class="btn btn--ghost btn--block" data-confirm="Arrêter la transmission de GTC-Vault ?"><?= icon('x') ?> <?= $vaultOn ? 'Arrêter la transmission' : 'Appliquer' ?></button>
+                    </form>
+                <?php endif; ?>
+            </section>
 
             <section class="panel sdrive-tools">
                 <h2 class="panel__title">Documents existants</h2>
