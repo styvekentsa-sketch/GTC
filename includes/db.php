@@ -155,6 +155,10 @@ function db_ensure_schema(PDO $pdo): void
     if (!db_column_exists($pdo, 'users', 'phone')) {
         db_upgrade_users_profile($pdo);
     }
+    if (!db_column_exists($pdo, 'users', 'avatar')) {
+        // Photo de profil du compte : nom du fichier (includes/user_avatar.php)
+        $pdo->exec('ALTER TABLE users ADD COLUMN avatar VARCHAR(64) NULL');
+    }
     if (!db_table_exists($pdo, 'company_settings')) {
         db_install_settings($pdo);
     }
@@ -1441,6 +1445,7 @@ function db_users_table_sql(string $table): string
             last_login_ip VARCHAR(45) NULL,
             previous_login_at {$dt} NULL,
             previous_login_ip VARCHAR(45) NULL,
+            avatar VARCHAR(64) NULL,
             created_at {$ts}
         ){$suffix}";
 }

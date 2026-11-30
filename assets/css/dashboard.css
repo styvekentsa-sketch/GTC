@@ -345,18 +345,30 @@ code {
   margin-left: auto;
 }
 
-.topbar__avatar {
-  display: grid;
+/* Photo de profil d'un compte, sinon ses initiales (user_avatar(), includes/user_avatar.php) */
+.avatar {
+  position: relative;
+  display: inline-grid;
+  flex-shrink: 0;
   place-items: center;
   width: 40px;
   height: 40px;
+  overflow: hidden;
+  border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--surface);
-  border: 1px solid var(--line);
   color: var(--blue);
   font-size: 0.8125rem;
   font-weight: 700;
+  line-height: 1;
 }
+.avatar__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avatar--sm { width: 32px; height: 32px; font-size: 0.6875rem; }
+.avatar--xl { width: 112px; height: 112px; font-size: 2rem; }
+.user-cell { display: inline-flex; align-items: center; gap: 0.75rem; min-width: 0; text-align: left; }
+.user-cell > .cell-stack { min-width: 0; }
+a.topbar__user { border-radius: var(--radius-sm); color: inherit; text-decoration: none; }
+a.topbar__user:hover .avatar { border-color: var(--blue); }
 
 .topbar__meta { display: flex; flex-direction: column; line-height: 1.25; }
 .topbar__meta strong { font-size: 0.875rem; color: var(--anthracite); }

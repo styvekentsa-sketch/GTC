@@ -564,7 +564,7 @@ if ($canSystem && !is_post() && query('add_host') && filter_var(query('add_host'
    Données d'affichage
    ========================================================================== */
 
-$me    = db_one('SELECT name, email, phone, role, last_login_at, last_login_ip, previous_login_at, previous_login_ip FROM users WHERE id = ?', [$user['id']]);
+$me    = db_one('SELECT id, name, email, phone, role, avatar, last_login_at, last_login_ip, previous_login_at, previous_login_ip FROM users WHERE id = ?', [$user['id']]);
 $s     = settings_all();
 $companyRates = $canRates ? company_rates() : [];
 $printers  = $canSystem ? printers_list() : [];
@@ -583,7 +583,7 @@ if ($canCompany) $tabs['entreprise'] = ['icon' => 'store', 'label' => 'Entrepris
 if ($canRates)   $tabs['taux']       = ['icon' => 'calc',  'label' => 'Taux & commissions'];
 if ($canSystem)  $tabs['systeme']    = ['icon' => 'shield', 'label' => 'Système & sauvegardes'];
 
-dash_header('Paramètres', 'settings');
+dash_header('Paramètres', 'settings', ['assets/css/avatar-editor.css']);
 ?>
 
 <?php if ($errors): ?>
@@ -603,6 +603,43 @@ dash_header('Paramètres', 'settings');
 
     <!-- ==================== 1. PROFIL & SÉCURITÉ ==================== -->
     <section class="settings__panel" id="panel-profil" role="tabpanel" aria-labelledby="tab-profil">
+        <?php $hasPhoto = user_avatar_url($me) !== null; ?>
+        <!-- Photo de profil : recadrage dans le navigateur (assets/js/avatar-editor.js), envoi à avatar.php -->
+        <section class="panel avatar-panel" data-avatar-editor="avatar.php" data-user="<?= (int) $me['id'] ?>" aria-labelledby="av-title">
+            <?= csrf_field() ?>
+            <?= user_avatar($me, 'avatar--xl') ?>
+            <div class="avatar-panel__text">
+                <h2 class="panel__title" id="av-title">Photo de profil</h2>
+                <p>Visible par les autres comptes du Dashboard. Choisissez une image ou glissez-la ici.</p>
+                <div class="avatar-panel__actions">
+                    <button type="button" class="btn btn--primary btn--sm" data-av="pick"><?= icon('image') ?> <span data-av="pick-label"><?= $hasPhoto ? 'Changer la photo' : 'Ajouter une photo' ?></span></button>
+                    <button type="button" class="btn btn--ghost btn--sm" data-av="remove"<?= $hasPhoto ? '' : ' hidden' ?>><?= icon('trash') ?> Retirer</button>
+                </div>
+                <p class="avatar-message" data-av="message" role="status" hidden></p>
+                <input type="file" accept="image/*" data-av="input" hidden aria-hidden="true" tabindex="-1">
+            </div>
+            <dialog class="avatar-dialog" data-av="dialog" aria-labelledby="av-dialog-title">
+                <div class="avatar-dialog__inner">
+                    <header class="avatar-dialog__head">
+                        <h2 class="panel__title" id="av-dialog-title">Recadrer la photo</h2>
+                        <button type="button" class="avatar-dialog__close" data-av="cancel" aria-label="Fermer"><?= icon('x') ?></button>
+                    </header>
+                    <div class="avatar-dialog__layout">
+                        <div class="avatar-stage"><canvas data-av="stage" tabindex="0" role="application" aria-label="Cadrage : flèches pour déplacer, plus et moins pour zoomer"></canvas></div>
+                        <div class="avatar-preview"><canvas data-av="preview" aria-hidden="true"></canvas>Aperçu</div>
+                    </div>
+                    <div class="avatar-tools">
+                        <label>Zoom <input type="range" min="100" max="400" value="100" data-av="zoom"></label>
+                        <button type="button" class="btn btn--ghost btn--sm" data-av="rotate"><?= icon('refresh') ?> Pivoter</button>
+                    </div>
+                    <p class="avatar-message" data-av="dialog-message" role="status" hidden></p>
+                    <footer class="avatar-dialog__foot">
+                        <button type="button" class="btn btn--ghost" data-av="cancel">Annuler</button>
+                        <button type="button" class="btn btn--primary" data-av="save"><?= icon('check') ?> Enregistrer</button>
+                    </footer>
+                </div>
+            </dialog>
+        </section>
         <div class="dash-grid">
             <form method="post" class="panel form" novalidate>
                 <?= csrf_field() ?>
@@ -1118,4 +1155,5 @@ dash_header('Paramètres', 'settings');
     <?php endif; ?>
 </div>
 
+<script src="<?= e(asset_url('assets/js/avatar-editor.js', site_root())) ?>" defer></script>
 <?php dash_footer(); ?>

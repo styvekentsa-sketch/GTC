@@ -396,6 +396,8 @@
 
     // Onglet à afficher : erreur de formulaire (data-active), adresse (#taux…), sinon le premier
     showTab(settings.getAttribute('data-active') || location.hash.slice(1), false);
+    // Lien vers un onglet depuis cette même page (ex. « Mon profil » dans la barre du haut)
+    window.addEventListener('hashchange', function () { showTab(location.hash.slice(1), false); });
   }
 
   /* ---------- 8. Taux de change de l'entreprise (dashboard/rates.php) ---------- */

@@ -150,7 +150,7 @@ function current_user(): ?array
 function auth_session_user(): ?array
 {
     $row = db_one(
-        "SELECT id, name, email, role, session_version FROM users WHERE id = ? AND status = 'actif'",
+        "SELECT id, name, email, role, avatar, session_version FROM users WHERE id = ? AND status = 'actif'",
         [(int) ($_SESSION['user_id'] ?? 0)]
     );
     if (!$row || (int) $row['session_version'] !== (int) ($_SESSION['auth_version'] ?? -1)) {

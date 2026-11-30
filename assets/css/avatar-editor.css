@@ -1,0 +1,41 @@
+/* ==========================================================================
+   Photo de profil : panneau et fenêtre de recadrage (Paramètres → Mon profil)
+   ========================================================================== */
+.avatar-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem 1.75rem; margin-bottom: 1.5rem; transition: border-color var(--t), background-color var(--t); }
+.avatar-panel.is-drop { border-color: var(--blue); background: var(--blue-soft); }
+.avatar-panel__text { flex: 1 1 260px; min-width: 0; }
+.avatar-panel__text p { margin-top: 0.25rem; font-size: 0.875rem; line-height: 1.55; color: var(--text-muted); }
+.avatar-panel__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.875rem; }
+.avatar-panel__text .avatar-message { margin-top: 0.625rem; color: var(--green-ink); }
+.avatar-panel__text .avatar-message.is-error { color: var(--red); }
+.avatar-message { font-size: 0.875rem; font-weight: 600; color: var(--green-ink); }
+.avatar-message.is-error { color: var(--red); }
+
+.avatar-dialog { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: 0 24px 64px rgba(15, 23, 42, 0.35); overflow: auto; }
+.avatar-dialog::backdrop { background: rgba(15, 23, 42, 0.6); }
+.avatar-dialog__inner { display: grid; gap: 1.25rem; padding: 1.5rem; }
+.avatar-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.avatar-dialog__close { display: grid; place-items: center; width: 44px; height: 44px; margin: -0.5rem -0.5rem -0.5rem 0; border-radius: 10px; color: var(--text-muted); }
+.avatar-dialog__close:hover { background: var(--surface-hi); }
+.avatar-dialog__layout { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 1.5rem; align-items: center; }
+
+.avatar-stage { position: relative; overflow: hidden; aspect-ratio: 1; border-radius: var(--radius-sm); background: var(--anthracite); }
+.avatar-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.avatar-stage canvas:active { cursor: grabbing; }
+.avatar-stage canvas:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+/* Cercle clair, reste assombri : ce qui sera visible partout */
+.avatar-stage::after { content: ""; position: absolute; inset: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55); pointer-events: none; }
+
+.avatar-preview { display: grid; justify-items: center; gap: 0.625rem; font-size: 0.8125rem; color: var(--text-muted); }
+.avatar-preview canvas { width: 96px; height: 96px; border-radius: 50%; }
+.avatar-tools { display: flex; align-items: center; gap: 1rem; }
+.avatar-tools label { display: flex; flex: 1; align-items: center; gap: 0.75rem; min-width: 0; font-size: 0.875rem; font-weight: 600; }
+.avatar-tools input[type="range"] { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; background: none; accent-color: var(--blue); }
+.avatar-dialog__foot { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+@media (max-width: 560px) {
+  .avatar-dialog__inner { padding: 1.25rem; gap: 1rem; }
+  .avatar-dialog__layout { grid-template-columns: minmax(0, 1fr); }
+  .avatar-preview { display: none; }
+  .avatar-dialog__foot .btn { flex: 1; }
+}

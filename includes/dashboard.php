@@ -12,6 +12,7 @@
 
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/icons.php';
+require_once __DIR__ . '/user_avatar.php';   // user_avatar() : photo de profil des comptes
 require_once __DIR__ . '/seo.php';      // asset_url() : fichiers CSS / JS versionnés
 
 /* ==========================================================================
@@ -577,13 +578,13 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
         <button type="button" class="topbar__search" data-gs-open aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="Recherche globale (Ctrl + K)">
             <?= icon('search') ?><span class="topbar__search-label">Rechercher…</span><kbd data-gs-kbd>Ctrl K</kbd>
         </button>
-        <div class="topbar__user">
-            <span class="topbar__avatar" aria-hidden="true"><?= e(initials($user['name'] ?? '?')) ?></span>
+        <a href="settings.php#profil" class="topbar__user" title="Mon profil" aria-label="Mon profil : <?= e($user['name'] ?? '') ?>">
+            <?= user_avatar($user ?? [], 'topbar__avatar') ?>
             <span class="topbar__meta">
                 <strong><?= e($user['name'] ?? '') ?></strong>
                 <small><?= e(role_label($user['role'] ?? null)) ?></small>
             </span>
-        </div>
+        </a>
     </header>
     <?php endif; ?>
 

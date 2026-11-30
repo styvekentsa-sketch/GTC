@@ -72,6 +72,7 @@ if ($format = export_format()) {
 $total = (int) db_value("SELECT COUNT(*) FROM activity_log {$whereSql}", $params);
 $page  = min($page, max(1, (int) ceil($total / $perPage)));
 $rows  = db_all("SELECT * FROM activity_log {$whereSql} ORDER BY id DESC LIMIT {$perPage} OFFSET " . (($page - 1) * $perPage), $params);
+$avatars = array_column(db_all('SELECT id, avatar FROM users WHERE avatar IS NOT NULL'), 'avatar', 'id');
 $users = db_all('SELECT DISTINCT user_id, user_name FROM activity_log WHERE user_id IS NOT NULL ORDER BY user_name');
 
 // Synthèse des 24 dernières heures
@@ -160,10 +161,10 @@ dash_header("Journal d'activité", 'activity');
                     <tr>
                         <td data-label="Date"><span class="activity-date"><?= e(fdate($r['created_at'], true)) ?></span></td>
                         <td data-label="Utilisateur">
-                            <span class="cell-stack"><?= e($r['user_name'] ?: '—') ?>
+                            <span class="user-cell"><?= user_avatar(['id' => $r['user_id'], 'name' => $r['user_name'] ?: '?', 'avatar' => $avatars[(int) $r['user_id']] ?? null], 'avatar--sm') ?><span class="cell-stack"><?= e($r['user_name'] ?: '—') ?>
                                 <?php if ($r['user_role']): ?><small class="cell-sub"><?= e(role_label($r['user_role'])) ?></small><?php endif; ?>
                                 <?php if ($r['acting_admin']): ?><small class="cell-sub activity-takeover">Prise de contrôle par <?= e($r['acting_admin']) ?></small><?php endif; ?>
-                            </span>
+                            </span></span>
                         </td>
                         <td data-label="Action"><?= badge($r['action'], ACTIVITY_ACTIONS) ?></td>
                         <td data-label="Élément">

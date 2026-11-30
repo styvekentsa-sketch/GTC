@@ -64,10 +64,10 @@ if (is_post()) {
     }
 
     // Compte propriétaire (Styve Kentsa, includes/owner.php) : aucun autre administrateur ne peut le modifier
-    if (in_array($op, ['toggle', 'role', 'delete', 'password'], true) && $target !== (int) $user['id']
+    if (in_array($op, ['toggle', 'role', 'delete', 'password', 'avatar'], true) && $target !== (int) $user['id']
         && owner_is_account(db_one('SELECT email FROM users WHERE id = ?', [$target]) ?: null)) {
         activity_log('security', 'user', $target, 'Compte propriétaire', ['action' => 'Tentative de modification refusée (' . $op . ')']);
-        flash('error', 'Compte propriétaire : seul son titulaire peut modifier son rôle, son statut ou son mot de passe.');
+        flash('error', 'Compte propriétaire : seul son titulaire peut le modifier.');
         redirect('users.php');
     }
 
@@ -79,7 +79,7 @@ if (is_post()) {
      * un tel compte se DÉSACTIVE (plus aucun accès, historique intact).
      */
     if ($op === 'delete') {
-        $account = db_one('SELECT id, name, email, role, status, created_at, last_login_at FROM users WHERE id = ?', [$target]);
+        $account = db_one('SELECT id, name, email, role, status, avatar, created_at, last_login_at FROM users WHERE id = ?', [$target]);
         if (!$account) {
             flash('error', 'Ce compte n\'existe plus (déjà supprimé ?).');
             redirect('users.php');
@@ -114,6 +114,7 @@ if (is_post()) {
             flash('error', "Le compte de {$account['name']} est encore lié à des données : désactivez-le plutôt.");
             redirect('users.php');
         }
+        user_avatar_unlink($account['avatar']);
         activity_log('delete', 'user', $target, $account['name'], [
             'e-mail'           => $account['email'],
             'rôle'             => role_label($account['role']),
@@ -133,6 +134,17 @@ if (is_post()) {
         }
         auth_revoke_sessions($target);   // sessions ouvertes fermées (elles ne reviennent pas à la réactivation)
         flash('success', 'Statut du compte mis à jour.');
+        redirect('users.php');
+    }
+
+    // Photo inappropriée : un administrateur peut la retirer (jamais la remplacer)
+    if ($op === 'avatar') {
+        $account = db_one('SELECT name, avatar FROM users WHERE id = ?', [$target]);
+        if ($account && $account['avatar'] !== null) {
+            user_avatar_set($target, null);
+            activity_log('update', 'user', $target, $account['name'], ['action' => 'Photo de profil retirée par un administrateur']);
+            flash('success', "Photo de {$account['name']} retirée.");
+        }
         redirect('users.php');
     }
 
@@ -175,7 +187,7 @@ $takeovers = db_all("SELECT l.started_at, l.ended_at, l.ip, COALESCE(a.name, 'Co
                       ORDER BY l.id DESC LIMIT 10");
 // Comptes verrouillés après trop d'échecs de connexion : [e-mail => fin du verrouillage]
 $lockedEmails = auth_locked_emails();
-$users = db_all("SELECT id, name, email, role, status, last_login_at, created_at FROM users ORDER BY CASE WHEN status = 'actif' THEN 0 ELSE 1 END, name");
+$users = db_all("SELECT id, name, email, role, status, avatar, last_login_at, created_at FROM users ORDER BY CASE WHEN status = 'actif' THEN 0 ELSE 1 END, name");
 foreach ($users as &$u) {
     $u['is_active'] = $u['status'] === 'actif';
 }
@@ -197,10 +209,10 @@ dash_header('Utilisateurs', 'users');
                 <?php foreach ($users as $u): ?>
                     <?php $self = (int) $u['id'] === (int) $user['id']; ?>
                     <tr class="<?= $u['is_active'] ? '' : 'is-disabled' ?>">
-                        <td data-label="Utilisateur"><span class="cell-stack">
+                        <td data-label="Utilisateur"><span class="user-cell"><?= user_avatar($u) ?><span class="cell-stack">
                             <strong><?= e($u['name']) ?></strong><?= $self ? ' <span class="badge badge--info">Vous</span>' : '' ?>
                             <small class="cell-sub"><?= e($u['email']) ?></small>
-                        </span></td>
+                        </span></span></td>
                         <td data-label="Rôle"><?= e(USER_ROLES[$u['role']] ?? $u['role']) ?></td>
                         <td data-label="Dernière connexion"><?= e(fdate($u['last_login_at'], true)) ?></td>
                         <td data-label="Statut">
@@ -250,6 +262,9 @@ dash_header('Utilisateurs', 'users');
                                 $items[] = ['post', 'Se connecter en tant que…', 'eye', ['action' => 'start', 'id' => $uid],
                                     "Vous allez utiliser le compte de {$u['name']}. Vos actions seront faites en son nom et notées dans le journal. Continuer ?",
                                     'action' => 'switch-user.php'];
+                            }
+                            if (!$self && !$ownerRow && $u['avatar'] !== null) {
+                                $items[] = ['post', 'Retirer la photo', 'image', ['op' => 'avatar', 'id' => $uid], "Retirer la photo de profil de {$u['name']} ?"];
                             }
                             if (!$self && !$ownerRow) {
                                 $items[] = $u['is_active']
