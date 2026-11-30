@@ -35,6 +35,9 @@ function print_invoice_data(array $inv, array $user): array
     if ($code = invoice_shipment_code($inv)) {
         $rows['Dossier de suivi'] = $code;
     }
+    if (invoice_simple_given($inv) !== '') {
+        $rows['Montant reçu du client'] = invoice_simple_given($inv);
+    }
 
     return [
         'company' => $company['company_name'],
@@ -56,10 +59,10 @@ function print_invoice_data(array $inv, array $user): array
             !empty($inv['client_email']) ? 'E-mail : ' . $inv['client_email'] : '',
         ])),
         'rows'    => $rows,
-        'total'   => money($inv['amount_received'], $inv['target_currency']),
+        'total'   => money(...invoice_total($inv)),
         'total_label' => invoice_total_label($inv),
         // Montant en lettres dans la devise du montant final uniquement (FCFA → « francs CFA », jamais d'euros)
-        'words'   => amount_in_words((float) $inv['amount_received'], (string) $inv['target_currency']),
+        'words'   => amount_in_words(...invoice_total($inv)),
         'legal'   => invoice_legal_sentence($inv) . ' '
                    . $company['company_name'] . ' — ' . $company['company_address'] . '.'
                    . ($legal ? ' ' . implode(' · ', $legal) . '.' : ''),
@@ -70,6 +73,9 @@ function print_invoice_data(array $inv, array $user): array
 /** Première phrase du pied de page : transaction au taux confirmé, ou paiement reçu (fret / transit). */
 function invoice_legal_sentence(array $inv): string
 {
+    if (invoice_is_simple($inv)) {
+        return "Ce document atteste l'opération réalisée à la date indiquée, pour " . (invoice_simple_given($inv) !== '' ? 'les montants ci-dessus.' : 'le montant ci-dessus.');
+    }
     return invoice_is_payment($inv)
         ? 'Ce document atteste le paiement reçu à la date indiquée.'
         : "Ce document atteste la transaction réalisée à la date indiquée au taux confirmé lors de l'opération.";
@@ -592,7 +598,7 @@ function invoice_escpos(array $d): string
             $t .= $enc($kv($k, $v));
         }
         $t .= str_repeat('=', $cols) . "\n";
-        $t .= $boldOn . $tallOn . $enc($kv(($d['total_label'] ?? '') === 'Montant réglé' ? 'MONTANT REGLE' : 'NET A REMETTRE', $d['total'])) . $normal . $boldOff;
+        $t .= $boldOn . $tallOn . $enc($kv(['Montant réglé' => 'MONTANT REGLE', 'Montant reçu' => 'MONTANT RECU', 'Montant remis' => 'MONTANT REMIS'][$d['total_label'] ?? ''] ?? 'NET A REMETTRE', $d['total'])) . $normal . $boldOff;
         $t .= str_repeat('=', $cols) . "\n";
         foreach ($wrapU('Arrêté à la somme de : ' . ($d['words'] ?? '') . '.', $cols) as $l) {
             $t .= $enc($l) . "\n";

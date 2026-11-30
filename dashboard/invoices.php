@@ -10,6 +10,8 @@
  *                   ou (montant versé − commission) ÷ taux (taux « 1 cible = X source »).
  * La commission est exprimée dans la devise source.
  * Pré-remplissage possible depuis le simulateur (dashboard/simulator.php) via l'URL.
+ * Mode simple (receipt_mode = simple) : montants reçu et / ou remis enregistrés et imprimés tels que saisis,
+ * sans taux, commission ni arrondi (voir invoice_is_simple(), includes/dashboard.php).
  * Calcul affiché en direct (dashboard.js) et TOUJOURS recalculé côté serveur.
  * « Imprimante de sortie » : enregistrée avec la facture puis transmise à print-invoice.php?id=X&printer_id=Y.
  */
@@ -44,6 +46,28 @@ function parse_number(string $value): string
     return str_replace([' ', "\u{202F}", "\u{00A0}", ','], ['', '', '', '.'], trim($value));
 }
 
+/**
+ * Montant du mode simple : [valeur, erreur]. Chaîne vide = 0. Rien n'est arrondi ni deviné : une écriture ambiguë
+ * (« 12.500 » en FCFA : douze mille cinq cents ou douze et demi ?) est refusée.
+ */
+function parse_exact_amount(string $raw, string $currency): array
+{
+    $value = parse_number($raw);
+    if ($value === '') {
+        return ['0', null];
+    }
+    if (!preg_match('/^\d{1,12}(?:\.(\d+))?$/D', $value, $m)) {
+        return ['0', 'Montant invalide : chiffres uniquement, 12 au plus (ex. 1 250 000).'];
+    }
+    $decimals = DASH_CURRENCIES[$currency]['decimals'] ?? 2;
+    if (strlen($m[1] ?? '') > $decimals) {
+        return ['0', $decimals === 0
+            ? 'Pas de décimales en ' . currency_label($currency) . ' : pour séparer les milliers, utilisez une espace.'
+            : $decimals . ' décimales au plus en ' . currency_label($currency) . '.'];
+    }
+    return [$value, null];
+}
+
 /** Valide la saisie. Retourne [données, erreurs]. */
 function invoice_input(): array
 {
@@ -65,8 +89,41 @@ function invoice_input(): array
         'printer_id'      => (int) post('printer_id'),
         'shipment_code'   => post('shipment_code'),
         'shipment_id'     => null,
+        'receipt_mode'    => post('receipt_mode') === 'simple' ? 'simple' : 'standard',
+        'simple_in'       => post('simple_in'),
+        'simple_in_currency'  => post('simple_in_currency', 'XAF'),
+        'simple_out'      => post('simple_out'),
+        'simple_out_currency' => post('simple_out_currency', 'XAF'),
     ];
     $e = [];
+
+    // Mode simple : les montants viennent des deux champs dédiés, les champs du change sont ignorés
+    $simple = invoice_is_simple($d);
+    if ($d['receipt_mode'] === 'simple') {
+        $d['source_currency'] = $d['simple_in_currency'];
+        $d['target_currency'] = $d['simple_out_currency'];
+        [$d['amount_given'], $inError] = parse_exact_amount($d['simple_in'], $d['source_currency']);
+        [$out, $outError] = $simple ? parse_exact_amount($d['simple_out'], $d['target_currency']) : ['0', null];
+        foreach (['simple_in' => [$inError, $d['source_currency']], 'simple_out' => [$outError, $d['target_currency']]] as $key => [$error, $cur]) {
+            if ($error !== null || !isset(DASH_CURRENCIES[$cur])) {
+                $e[$key] = $error ?? 'Devise invalide.';
+            }
+        }
+        if (!isset($e['simple_in']) && (float) $d['amount_given'] <= 0 && (!$simple || (float) $out <= 0)) {
+            $e['simple_in'] = $simple ? 'Saisissez au moins un montant.' : 'Saisissez le montant réglé.';
+        }
+        if ($simple) {
+            // Un seul montant : une seule devise sur le reçu
+            if ((float) $out <= 0) {
+                $d['target_currency'] = $d['source_currency'];
+            } elseif ((float) $d['amount_given'] <= 0) {
+                $d['source_currency'] = $d['target_currency'];
+            }
+            $d['exchange_rate']  = '0';   // aucun taux
+            $d['rate_direction'] = 'multiply';
+            $d['fees']           = '0';
+        }
+    }
 
     // Paiement de fret / transit : aucune conversion (même devise, taux 1, sans commission), dossier de suivi facultatif
     if (invoice_is_payment($d)) {
@@ -113,7 +170,7 @@ function invoice_input(): array
     if (!isset(OPERATION_TYPES[$d['operation_type']])) {
         $e['operation_type'] = "Choisissez le type d'opération.";
     }
-    if (!is_numeric($d['amount_given']) || (float) $d['amount_given'] <= 0 || (float) $d['amount_given'] > 1e13) {
+    if ($d['receipt_mode'] !== 'simple' && (!is_numeric($d['amount_given']) || (float) $d['amount_given'] <= 0 || (float) $d['amount_given'] > 1e13)) {
         $e['amount_given'] = 'Montant invalide.';
     }
     if (!isset(DASH_CURRENCIES[$d['source_currency']])) {
@@ -122,7 +179,7 @@ function invoice_input(): array
     if (!isset(DASH_CURRENCIES[$d['target_currency']])) {
         $e['target_currency'] = 'Devise cible invalide.';
     }
-    if (!is_numeric($d['exchange_rate']) || (float) $d['exchange_rate'] <= 0 || (float) $d['exchange_rate'] > 1e9) {
+    if (!$simple && (!is_numeric($d['exchange_rate']) || (float) $d['exchange_rate'] <= 0 || (float) $d['exchange_rate'] > 1e9)) {
         $e['exchange_rate'] = 'Taux invalide.';
     }
     if (!in_array($d['rate_direction'], RATE_DIRECTIONS, true)) {
@@ -140,7 +197,7 @@ function invoice_input(): array
     }
     if (!is_numeric($d['fees']) || (float) $d['fees'] < 0) {
         $e['fees'] = 'Commission invalide.';
-    } elseif (is_numeric($d['amount_given']) && (float) $d['fees'] >= (float) $d['amount_given']) {
+    } elseif (!$simple && is_numeric($d['amount_given']) && (float) $d['fees'] >= (float) $d['amount_given']) {
         $e['fees'] = 'La commission doit être inférieure au montant versé.';
     }
 
@@ -149,10 +206,13 @@ function invoice_input(): array
         $d['exchange_rate']   = round((float) $d['exchange_rate'], 4);
         $d['amount_given']    = round((float) $d['amount_given'], 2);
         $d['fees']            = round((float) $d['fees'], 2);
-        $d['amount_received'] = compute_received($d['amount_given'] - $d['fees'], $d['exchange_rate'], $d['rate_direction'], $d['target_currency']);
-        if ($d['amount_received'] <= 0) {
+        $d['amount_received'] = $simple ? (float) $out : compute_received($d['amount_given'] - $d['fees'], $d['exchange_rate'], $d['rate_direction'], $d['target_currency']);
+        if (!$simple && $d['amount_received'] <= 0) {
             $e['exchange_rate'] = 'Le montant à recevoir est nul : vérifiez le taux et son sens.';
         }
+    }
+    if ($e && $d['receipt_mode'] === 'simple') {
+        $d['amount_given'] = $d['exchange_rate'] = '';   // formulaire renvoyé : champs du change vierges si l'agent change de mode
     }
     $d['client_phone'] = $d['client_phone'] === '' ? null : $d['client_phone'];
     $d['client_address'] = $d['client_address'] === '' ? null : $d['client_address'];
@@ -183,12 +243,12 @@ if (is_post()) {
                 try {
                     $number = next_invoice_number();
                     db_query(
-                        'INSERT INTO invoices (invoice_number, client_name, client_phone, operation_type, source_currency,
+                        'INSERT INTO invoices (receipt_mode, invoice_number, client_name, client_phone, operation_type, source_currency,
                          target_currency, amount_given, exchange_rate, rate_direction, amount_received, fees, payment_method,
                          transaction_reason, sender_name, printer_id, status, issue_date, agent_id, agent_name, created_at, shipment_id,
                          client_address, client_id_number, vault_client_id, kyc_status, client_email)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                        [$number, $form['client_name'], $form['client_phone'], $form['operation_type'], $form['source_currency'],
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        [$form['receipt_mode'], $number, $form['client_name'], $form['client_phone'], $form['operation_type'], $form['source_currency'],
                          $form['target_currency'], $form['amount_given'], $form['exchange_rate'], $form['rate_direction'],
                          $form['amount_received'], $form['fees'], $form['payment_method'], $form['transaction_reason'], $form['sender_name'],
                          $form['printer_id'] ?: null, 'paid', date('Y-m-d'),
@@ -199,6 +259,7 @@ if (is_post()) {
                     activity_log('create', 'invoice', $newId, $number, array_filter([
                         'client'  => $form['client_name'],
                         'montant' => invoice_amounts_text($form),
+                        'mode'    => invoice_is_simple($form) ? 'simple' : '',
                         'paiement' => $form['payment_method'],
                         'dossier'  => $form['shipment_code'],
                         'GTC-Vault' => $form['vault'] ? KYC_LINK_STATES[$form['vault']['status']]['label'] : '',
@@ -273,10 +334,16 @@ function invoice_row(array $inv): string
             <?php if ($inv['client_phone']): ?><small class="cell-sub"><?= e($inv['client_phone']) ?></small><?php endif; ?>
             <?php if (!empty($inv['kyc_status'])): ?><?= kyc_badge($inv['kyc_status'], [], true) ?><?php endif; ?>
         </span></td>
-        <td data-label="Opération"><?= e(OPERATION_TYPES[$inv['operation_type']] ?? $inv['operation_type']) ?></td>
+        <td data-label="Opération"><span class="cell-stack"><?= e(OPERATION_TYPES[$inv['operation_type']] ?? $inv['operation_type']) ?><?php if (invoice_is_simple($inv)): ?><small class="cell-sub">Mode simple</small><?php endif; ?></span></td>
         <td data-label="Montants" class="num"><span class="cell-stack">
+            <?php if (invoice_is_simple($inv)): ?>
+                <?= e(money(...invoice_total($inv))) ?>
+                <small class="cell-sub"><?= invoice_simple_given($inv) !== '' ? 'remis · reçu ' . e(invoice_simple_given($inv)) : ((float) $inv['amount_received'] > 0 ? 'remis' : 'reçu') ?></small>
+            <?php else: ?>
             <?= e(money($inv['amount_given'], $inv['source_currency'])) ?>
-            <?php if (!invoice_same_currency($inv)): ?>
+            <?php endif; ?>
+            <?php if (invoice_is_simple($inv)): ?>
+            <?php elseif (!invoice_same_currency($inv)): ?>
                 <small class="cell-sub">→ <?= e(money($inv['amount_received'], $inv['target_currency'])) ?></small>
             <?php elseif ((float) $inv['fees'] > 0): ?>
                 <small class="cell-sub">net <?= e(money($inv['amount_received'], $inv['target_currency'])) ?></small>
@@ -357,14 +424,19 @@ if ($action === 'view') {
                 <?php if ($inv['printer_id'] && ($prn = printer_find((int) $inv['printer_id'], false))): ?><div><dt>Imprimante</dt><dd><?= e($prn['printer_name']) ?></dd></div><?php endif; ?>
             </dl>
             <dl class="detail-list">
-                <div><dt>Montant versé</dt><dd><?= e(money($inv['amount_given'], $inv['source_currency'])) ?></dd></div>
-                <?php if (!invoice_same_currency($inv)): ?>
+                <?php if (invoice_is_simple($inv)): ?>
+                    <div><dt>Mode</dt><dd>Simple, sans conversion</dd></div>
+                    <?php if (invoice_simple_given($inv) !== ''): ?><div><dt>Montant reçu</dt><dd><?= e(invoice_simple_given($inv)) ?></dd></div><?php endif; ?>
+                <?php else: ?>
+                    <div><dt>Montant versé</dt><dd><?= e(money($inv['amount_given'], $inv['source_currency'])) ?></dd></div>
+                <?php endif; ?>
+                <?php if (!invoice_is_simple($inv) && !invoice_same_currency($inv)): ?>
                     <div><dt>Taux appliqué</dt><dd><?= e(rate_text($inv)) ?></dd></div>
                 <?php endif; ?>
                 <?php if ((float) $inv['fees'] > 0): ?>
                     <div><dt>Commission</dt><dd><?= e(money($inv['fees'], $inv['source_currency'])) ?></dd></div>
                 <?php endif; ?>
-                <div class="detail-list__total"><dt><?= invoice_is_payment($inv) ? 'Montant réglé' : 'Montant à recevoir' ?></dt><dd><?= e(money($inv['amount_received'], $inv['target_currency'])) ?></dd></div>
+                <div class="detail-list__total"><dt><?= invoice_is_simple($inv) ? e(invoice_total_label($inv)) : (invoice_is_payment($inv) ? 'Montant réglé' : 'Montant à recevoir') ?></dt><dd><?= e(money(...invoice_total($inv))) ?></dd></div>
             </dl>
         </div>
         <?php if ($inv['description']): ?>
@@ -436,16 +508,19 @@ if ($action === 'list') {
             ['label' => 'Agent',              'width' => 20],
             ['label' => 'E-mail',             'width' => 26],
             ['label' => "Date d'émission",    'type' => 'date',   'width' => 12],
+            ['label' => 'Mode',               'width' => 10],
         ], (function () use ($stmt, $dec) {
             while ($r = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $simple = invoice_is_simple($r);   // montant absent, taux et sens : cases vides
                 $when = $r['created_at'] ?: $r['issue_date'];   // même date que la colonne « Date » de la liste
                 yield [$r['invoice_number'], $when, $r['created_at'] ?: null, $r['client_name'], $r['client_phone'],
                     OPERATION_TYPES[$r['operation_type']] ?? $r['operation_type'],
-                    [$r['amount_given'], $dec($r['source_currency'])], currency_label((string) $r['source_currency']),
-                    [$r['amount_received'], $dec($r['target_currency'])], currency_label((string) $r['target_currency']),
-                    $r['exchange_rate'], $r['rate_direction'] === 'divide' ? 'Division' : 'Multiplication',
+                    ...($simple && (float) $r['amount_given'] <= 0 ? [null, ''] : [[$r['amount_given'], $dec($r['source_currency'])], currency_label((string) $r['source_currency'])]),
+                    ...($simple && (float) $r['amount_received'] <= 0 ? [null, ''] : [[$r['amount_received'], $dec($r['target_currency'])], currency_label((string) $r['target_currency'])]),
+                    ...($simple ? [null, ''] : [$r['exchange_rate'], $r['rate_direction'] === 'divide' ? 'Division' : 'Multiplication']),
                     [$r['fees'], $dec($r['source_currency'])], $r['payment_method'], $r['transaction_reason'], $r['sender_name'],
-                    INVOICE_STATUSES[$r['status']]['label'] ?? $r['status'], $r['agent_name'], $r['client_email'], $r['issue_date']];
+                    INVOICE_STATUSES[$r['status']]['label'] ?? $r['status'], $r['agent_name'], $r['client_email'], $r['issue_date'],
+                    $simple ? 'Simple' : 'Standard'];
             }
         })());
     }
@@ -513,6 +588,10 @@ if ($form === null) {
         'exchange_rate' => '', 'rate_direction' => 'multiply', 'fees' => '0', 'payment_method' => 'Espèces', 'transaction_reason' => '',
         'printer_id' => (int) db_value('SELECT printer_id FROM invoices WHERE agent_id = ? AND printer_id IS NOT NULL ORDER BY id DESC LIMIT 1', [$user['id']]),
         'shipment_code' => '',
+        // Mode : celui demandé (?mode=simple), sinon celui du dernier reçu de l'agent
+        'receipt_mode' => in_array(query('mode'), ['simple', 'standard'], true) ? query('mode')
+            : (db_value('SELECT receipt_mode FROM invoices WHERE agent_id = ? ORDER BY id DESC LIMIT 1', [$user['id']]) === 'simple' ? 'simple' : 'standard'),
+        'simple_in' => '', 'simple_in_currency' => 'XAF', 'simple_out' => '', 'simple_out_currency' => 'XAF',
     ];
     // Paiement d'un dossier de suivi (bouton « Encaisser un paiement » de dashboard/shipments.php) : client, dossier et motif repris
     if (($shipment = (int) query('shipment') ? shipment_find((int) query('shipment')) : null)) {
@@ -540,6 +619,7 @@ if ($form === null) {
             $form[$key] = in_array($key, ['amount_given', 'exchange_rate', 'fees'], true)
                 ? str_replace('.', ',', $value) : $value;
             $prefilled = true;
+            $form['receipt_mode'] = 'standard';   // calcul repris du simulateur
         }
     }
 }
@@ -560,6 +640,18 @@ $currencyOptions = function (string $selected): string {
     }
     return $html;
 };
+
+// Liste courte (code seul) à côté des montants du mode simple
+$currencyCodes = function (string $selected): string {
+    $html = '';
+    foreach (DASH_CURRENCIES as $code => $c) {
+        $html .= '<option value="' . e($code) . '" title="' . e($c['label']) . '"' . ($code === $selected ? ' selected' : '') . '>' . e(currency_label($code)) . '</option>';
+    }
+    return $html;
+};
+$isSimple = $form['receipt_mode'] === 'simple';
+$hideSimple   = $isSimple ? '' : ' hidden';
+$hideStandard = $isSimple ? ' hidden' : '';
 
 dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
 ?>
@@ -587,6 +679,19 @@ dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
         <h2 class="panel__title"><?= icon('file') ?> Nouveau reçu</h2>
         <p class="cell-sub">N° attribué automatiquement · Agent : <strong><?= e($user['name']) ?></strong></p>
     </header>
+
+    <div class="receipt-mode" role="radiogroup" aria-label="Mode du reçu">
+        <label class="receipt-mode__item">
+            <input type="radio" name="receipt_mode" value="standard" <?= $isSimple ? '' : 'checked' ?>>
+            <span class="receipt-mode__icon" aria-hidden="true"><?= icon('exchange') ?></span>
+            <span class="receipt-mode__text"><strong>Avec conversion</strong><small>Taux et commission calculés</small></span>
+        </label>
+        <label class="receipt-mode__item">
+            <input type="radio" name="receipt_mode" value="simple" <?= $isSimple ? 'checked' : '' ?>>
+            <span class="receipt-mode__icon" aria-hidden="true"><?= icon('receipt') ?></span>
+            <span class="receipt-mode__text"><strong>Simple</strong><small>Montants imprimés tels que saisis</small></span>
+        </label>
+    </div>
 
     <fieldset class="form-section">
         <legend>Client</legend>
@@ -640,24 +745,41 @@ dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
     </fieldset>
 
     <fieldset class="form-section">
-        <legend>Montants &amp; taux</legend>
+        <legend data-legend-standard="Montants &amp; taux" data-legend-simple="Montants"><?= $isSimple ? 'Montants' : 'Montants &amp; taux' ?></legend>
         <div class="form-grid form-grid--amounts">
-            <div class="field">
+            <!-- Mode simple : montants imprimés tels que saisis -->
+            <div class="field receipt-amount" data-simple-only<?= $hideSimple ?>>
+                <label for="simple_in" data-label-exchange="Montant reçu du client" data-label-payment="Montant réglé">Montant reçu du client</label>
+                <div class="input-action">
+                    <input id="simple_in" name="simple_in" inputmode="decimal" autocomplete="off" placeholder="0" value="<?= e((string) $form['simple_in']) ?>"<?= $inv('simple_in') ?>>
+                    <select name="simple_in_currency" id="simple_in_currency" aria-label="Devise du montant reçu"><?= $currencyCodes($form['simple_in_currency']) ?></select>
+                </div>
+                <?= $err('simple_in') ?>
+            </div>
+            <div class="field receipt-amount" data-simple-only data-exchange-only<?= $hideSimple ?>>
+                <label for="simple_out">Montant remis au client <small class="field__hint">(facultatif)</small></label>
+                <div class="input-action">
+                    <input id="simple_out" name="simple_out" inputmode="decimal" autocomplete="off" placeholder="0" value="<?= e((string) $form['simple_out']) ?>"<?= $inv('simple_out') ?>>
+                    <select name="simple_out_currency" id="simple_out_currency" aria-label="Devise du montant remis"><?= $currencyCodes($form['simple_out_currency']) ?></select>
+                </div>
+                <?= $err('simple_out') ?>
+            </div>
+            <div class="field" data-standard-only<?= $hideStandard ?>>
                 <label for="amount_given" data-label-exchange="Montant versé *" data-label-payment="Montant réglé *">Montant versé *</label>
                 <input id="amount_given" name="amount_given" inputmode="decimal" required autocomplete="off" value="<?= e((string) $form['amount_given']) ?>"<?= $inv('amount_given') ?>>
                 <?= $err('amount_given') ?>
             </div>
-            <div class="field">
+            <div class="field" data-standard-only<?= $hideStandard ?>>
                 <label for="source_currency" data-label-exchange="Devise source" data-label-payment="Devise du paiement">Devise source</label>
                 <select id="source_currency" name="source_currency"<?= $inv('source_currency') ?>><?= $currencyOptions($form['source_currency']) ?></select>
                 <?= $err('source_currency') ?>
             </div>
-            <div class="field" data-exchange-only>
+            <div class="field" data-standard-only data-exchange-only<?= $hideStandard ?>>
                 <label for="target_currency">Devise cible</label>
                 <select id="target_currency" name="target_currency"<?= $inv('target_currency') ?>><?= $currencyOptions($form['target_currency']) ?></select>
                 <?= $err('target_currency') ?>
             </div>
-            <div class="field" data-exchange-only>
+            <div class="field" data-standard-only data-exchange-only<?= $hideStandard ?>>
                 <label for="exchange_rate">Taux appliqué *</label>
                 <div class="input-action">
                     <input id="exchange_rate" name="exchange_rate" inputmode="decimal" required autocomplete="off" value="<?= e((string) $form['exchange_rate']) ?>"<?= $inv('exchange_rate') ?>>
@@ -666,7 +788,7 @@ dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
                 <small class="rate-badge" id="rate-badge" aria-live="polite"></small>
                 <?= $err('exchange_rate') ?>
             </div>
-            <div class="field" data-exchange-only>
+            <div class="field" data-standard-only data-exchange-only<?= $hideStandard ?>>
                 <label for="rate_direction">Sens du taux</label>
                 <select id="rate_direction" name="rate_direction">
                     <option value="multiply" <?= $form['rate_direction'] === 'multiply' ? 'selected' : '' ?>>1 source = taux cible (×)</option>
@@ -674,7 +796,7 @@ dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
                 </select>
                 <?= $err('rate_direction') ?>
             </div>
-            <div class="field" data-exchange-only>
+            <div class="field" data-standard-only data-exchange-only<?= $hideStandard ?>>
                 <label for="fees">Commission / frais <small class="field__hint">(en devise source)</small></label>
                 <input id="fees" name="fees" inputmode="decimal" autocomplete="off" value="<?= e((string) ($form['fees'] ?? '0')) ?>"<?= $inv('fees') ?>>
                 <?php if ($autoCommission > 0): ?>

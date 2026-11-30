@@ -100,12 +100,12 @@ function gs_search(string $q, array $user): array
         $count = (int) db_value("SELECT COUNT(*) FROM invoices WHERE {$where}", $params);
         if ($count) {
             $items = [];
-            foreach (db_all("SELECT id, invoice_number, client_name, operation_type, amount_given, source_currency, status, kyc_status, created_at, issue_date
+            foreach (db_all("SELECT id, invoice_number, client_name, operation_type, receipt_mode, amount_given, source_currency, amount_received, target_currency, status, kyc_status, created_at, issue_date
                              FROM invoices WHERE {$where} ORDER BY id DESC LIMIT {$n}", $params) as $r) {
                 $items[] = [
                     'title' => $r['invoice_number'],
                     'sub'   => $r['client_name'] . ' · ' . (OPERATION_TYPES[$r['operation_type']] ?? $r['operation_type']) . ' · ' . fdate($r['created_at'] ?: $r['issue_date']),
-                    'meta'  => money($r['amount_given'], $r['source_currency']),
+                    'meta'  => invoice_list_amount($r),
                     'badge' => isset(INVOICE_STATUSES[$r['status']]) ? INVOICE_STATUSES[$r['status']] : null,
                     'url'   => 'invoices.php?action=view&id=' . (int) $r['id'],
                 ];

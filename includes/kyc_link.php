@@ -312,12 +312,12 @@ function kyc_link_chip(array $c): string
 function kyc_finance_documents(int $clientId, int $limit = 50): array
 {
     $docs = [];
-    foreach (db_all('SELECT id, invoice_number, operation_type, amount_given, source_currency, status, kyc_status, agent_name, created_at, issue_date
+    foreach (db_all('SELECT id, invoice_number, operation_type, receipt_mode, amount_given, source_currency, amount_received, target_currency, status, kyc_status, agent_name, created_at, issue_date
                      FROM invoices WHERE vault_client_id = ? ORDER BY id DESC LIMIT ' . $limit, [$clientId]) as $r) {
         $docs[] = [
             'kind' => 'receipt', 'label' => 'Reçu de caisse', 'number' => $r['invoice_number'],
             'url' => 'invoices.php?action=view&id=' . (int) $r['id'],
-            'date' => $r['created_at'] ?: $r['issue_date'], 'amount' => money($r['amount_given'], $r['source_currency']),
+            'date' => $r['created_at'] ?: $r['issue_date'], 'amount' => invoice_list_amount($r),
             'agent' => $r['agent_name'], 'kyc' => $r['kyc_status'],
         ];
     }

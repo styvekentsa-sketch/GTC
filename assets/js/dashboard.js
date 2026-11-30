@@ -183,7 +183,32 @@
       fFees.value = String(f).replace('.', ',');
     };
 
+    // Mode simple : aucun calcul, l'encadré rappelle ce qui sera imprimé (mêmes règles que parse_exact_amount(), invoices.php)
+    var modeInputs = invForm.querySelectorAll('input[name="receipt_mode"]');
+    var sIn = document.getElementById('simple_in'), sInCur = document.getElementById('simple_in_currency');
+    var sOut = document.getElementById('simple_out'), sOutCur = document.getElementById('simple_out_currency');
+    var isSimple = function () { return Array.prototype.some.call(modeInputs, function (i) { return i.checked && i.value === 'simple'; }); };
+    // 0 si vide, NaN si l'écriture est invalide ou ambiguë
+    var exact = function (input, code) {
+      var v = input.value.replace(/[\s\u00A0\u202F]/g, '').replace(',', '.');
+      if (v === '') return 0;
+      var m = /^\d{1,12}(?:\.(\d+))?$/.exec(v);
+      return m && (m[1] || '').length <= (decimals[code] != null ? decimals[code] : 2) ? parseFloat(v) : NaN;
+    };
+    var computeSimple = function () {
+      var pay = isPayment();
+      var a = exact(sIn, sInCur.value), b = pay ? 0 : exact(sOut, sOutCur.value);
+      var netLabel = document.getElementById('net-label');
+      var bad = isNaN(a) || isNaN(b);
+      netLabel.textContent = pay ? 'Montant réglé' : (b > 0 ? 'Montant remis' : 'Montant reçu');
+      outNet.textContent = bad || (a <= 0 && b <= 0) ? '—' : (b > 0 ? fmt(b, sOutCur.value) : fmt(a, sInCur.value));
+      outInfo.textContent = bad ? 'Montant invalide : chiffres uniquement, sans point pour les milliers (ex. 1 250 000).'
+        : a <= 0 && b <= 0 ? (pay ? 'Saisissez le montant réglé.' : 'Saisissez au moins un montant.')
+        : (a > 0 && b > 0 ? 'Reçu du client : ' + fmt(a, sInCur.value) + '. ' : '') + 'Aucune conversion, aucune commission.';
+    };
+
     var compute = function () {
+      if (isSimple()) { computeSimple(); return; }
       updateDirectionLabels();
       applyCommission();
       var a = num(fAmount.value), r = num(fRate.value);
@@ -260,7 +285,14 @@
     var wasPayment = false;
     var applyMode = function () {
       var pay = isPayment();
-      invForm.querySelectorAll('[data-exchange-only]').forEach(function (el) { el.hidden = pay; });
+      var simple = isSimple();
+      // Un champ peut dépendre du type d'opération (change / paiement) ET du mode (conversion / simple)
+      invForm.querySelectorAll('[data-exchange-only], [data-standard-only], [data-simple-only]').forEach(function (el) {
+        el.hidden = (pay && el.hasAttribute('data-exchange-only')) || (simple && el.hasAttribute('data-standard-only'))
+          || (!simple && el.hasAttribute('data-simple-only'));
+      });
+      var legend = invForm.querySelector('[data-legend-simple]');
+      legend.textContent = legend.getAttribute(simple ? 'data-legend-simple' : 'data-legend-standard');
       invForm.querySelectorAll('[data-payment-only]').forEach(function (el) { el.hidden = !pay; });
       invForm.querySelectorAll('[data-label-payment]').forEach(function (el) {
         el.textContent = el.getAttribute(pay ? 'data-label-payment' : 'data-label-exchange');
@@ -281,6 +313,20 @@
       compute();
     };
     fOp.addEventListener('change', applyMode);
+    modeInputs.forEach(function (i) {
+      i.addEventListener('change', function () {
+        // Le montant déjà saisi suit l'agent d'un mode à l'autre
+        if (isSimple()) {
+          if (sIn.value === '' && fAmount.value !== '') { sIn.value = fAmount.value; sInCur.value = fSource.value; }
+        } else if (fAmount.value === '' && sIn.value !== '') {
+          fAmount.value = sIn.value;
+          if (fSource.value !== sInCur.value) { fSource.value = sInCur.value; rateTouched = false; suggestRate(); }
+        }
+        applyMode();
+      });
+    });
+    [sIn, sOut].forEach(function (el) { el.addEventListener('input', compute); });
+    [sInCur, sOutCur].forEach(function (el) { el.addEventListener('change', compute); });
     fSource.addEventListener('change', function () { if (isPayment()) fTarget.value = fSource.value; });
 
     fRate.addEventListener('input', function () {

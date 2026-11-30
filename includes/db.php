@@ -184,6 +184,10 @@ function db_ensure_schema(PDO $pdo): void
         // Anciennes listes figées (ENUM / CHECK) : Dépôt, Retrait, Orange Money… seraient refusés
         db_widen_invoice_lists($pdo);
     }
+    if (!db_column_exists($pdo, 'invoices', 'receipt_mode')) {
+        // Mode du reçu : « standard » (taux, commission) ou « simple » (montants saisis tels quels, sans conversion)
+        $pdo->exec("ALTER TABLE invoices ADD COLUMN receipt_mode VARCHAR(10) NOT NULL DEFAULT 'standard'");
+    }
     if (!db_table_exists($pdo, 'commercial_invoices')) {
         // Factures commerciales multi-lignes (dashboard/invoices-list.php), distinctes des reçus de caisse
         db_install_commercial_invoices($pdo);

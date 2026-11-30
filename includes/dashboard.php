@@ -116,9 +116,44 @@ function invoice_is_payment(array $inv): bool
     return in_array($inv['operation_type'] ?? '', PAYMENT_OPERATIONS, true);
 }
 
+/**
+ * Reçu en mode simple : les montants sont ceux saisis par l'agent, sans taux, commission ni calcul.
+ *   amount_given    = montant reçu du client (0 si aucun)   · source_currency
+ *   amount_received = montant remis au client (0 si aucun)  · target_currency
+ * Un paiement de fret / transit reste un paiement (aucune conversion non plus), quel que soit le mode de saisie.
+ */
+function invoice_is_simple(array $inv): bool
+{
+    return ($inv['receipt_mode'] ?? '') === 'simple' && !invoice_is_payment($inv);
+}
+
+/** Montant principal du reçu : [montant, devise]. Mode simple : montant remis au client, à défaut montant reçu. */
+function invoice_total(array $inv): array
+{
+    return invoice_is_simple($inv) && (float) $inv['amount_received'] <= 0
+        ? [(float) $inv['amount_given'], (string) $inv['source_currency']]
+        : [(float) $inv['amount_received'], (string) $inv['target_currency']];
+}
+
+/** Montant affiché dans les listes compactes : celui du client, ou le montant principal en mode simple. */
+function invoice_list_amount(array $inv): string
+{
+    return invoice_is_simple($inv) ? money(...invoice_total($inv)) : money($inv['amount_given'], $inv['source_currency']);
+}
+
+/** Mode simple avec les deux montants : ligne « Montant reçu du client » au-dessus du total ; sinon ''. */
+function invoice_simple_given(array $inv): string
+{
+    return invoice_is_simple($inv) && (float) $inv['amount_given'] > 0 && (float) $inv['amount_received'] > 0
+        ? money($inv['amount_given'], $inv['source_currency']) : '';
+}
+
 /** Libellé du montant final du reçu (écran, impression, PDF, ticket). */
 function invoice_total_label(array $inv): string
 {
+    if (invoice_is_simple($inv)) {
+        return (float) $inv['amount_received'] > 0 ? 'Montant remis' : 'Montant reçu';
+    }
     return invoice_is_payment($inv) ? 'Montant réglé' : 'Montant net à remettre';
 }
 
@@ -179,6 +214,11 @@ function invoice_same_currency(array $inv): bool
 function invoice_amounts_text(array $inv): string
 {
     $given = money($inv['amount_given'], $inv['source_currency']);
+    if (invoice_is_simple($inv)) {
+        $both = invoice_simple_given($inv) !== '';
+        return $both ? 'reçu ' . $given . ', remis ' . money($inv['amount_received'], $inv['target_currency'])
+            : mb_strtolower(mb_substr(invoice_total_label($inv), 8)) . ' ' . money(...invoice_total($inv));
+    }
     if (!invoice_same_currency($inv)) {
         return $given . ' → ' . money($inv['amount_received'], $inv['target_currency']);
     }

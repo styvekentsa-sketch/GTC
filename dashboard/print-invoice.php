@@ -207,13 +207,14 @@ $formatUrl = fn (string $f) => $pageUrl(['format' => $f, 'autoprint' => 0]);
                     <tr><th scope="row">Mode de paiement</th><td><?= e($payment) ?></td></tr>
                     <tr><th scope="row">Motif</th><td><span class="receipt__clamp receipt__clamp--2"><?= e(invoice_reason_text($inv)) ?></span></td></tr>
                     <?php if ($shipmentCode !== ''): ?><tr><th scope="row">Dossier de suivi</th><td><?= e($shipmentCode) ?></td></tr><?php endif; ?>
+                    <?php if (invoice_simple_given($inv) !== ''): ?><tr><th scope="row">Montant reçu du client</th><td><?= e(invoice_simple_given($inv)) ?></td></tr><?php endif; ?>
                 </tbody>
                 <tfoot>
-                    <tr class="receipt__total"><th scope="row"><?= e(invoice_total_label($inv)) ?></th><td><?= e(money($inv['amount_received'], $inv['target_currency'])) ?></td></tr>
+                    <tr class="receipt__total"><th scope="row"><?= e(invoice_total_label($inv)) ?></th><td><?= e(money(...invoice_total($inv))) ?></td></tr>
                 </tfoot>
             </table>
             <!-- Montant en lettres, dans la devise du montant final uniquement -->
-            <p class="receipt__words">Arrêté à la somme de : <strong><?= e(amount_in_words((float) $inv['amount_received'], (string) $inv['target_currency'])) ?></strong>.</p>
+            <p class="receipt__words">Arrêté à la somme de : <strong><?= e(amount_in_words(...invoice_total($inv))) ?></strong>.</p>
 
             <!-- Signatures -->
             <section class="receipt__signatures">

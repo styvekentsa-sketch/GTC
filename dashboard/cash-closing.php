@@ -8,6 +8,7 @@
  * Calcul (reçus PAYÉS de la journée, même date que la liste des reçus : création, à défaut émission) :
  *   entrées  = montants remis par les clients (amount_given, devise source, commission comprise)
  *   sorties  = montants versés aux clients (amount_received, devise cible) ; aucune pour un paiement de fret / transit
+ *   mode simple : seulement les montants saisis (un reçu peut n'avoir qu'une entrée ou qu'une sortie)
  *   net      = entrées − sorties, par devise ; commissions par devise source
  * Les reçus en attente, brouillons et annulés sont listés à part, hors totaux.
  *
@@ -55,16 +56,21 @@ function closing_compute(string $date, string $next): array
         }
         $currencies[$src]['in']   += (float) $r['amount_given'];
         $currencies[$src]['fees'] += (float) $r['fees'];
-        $currencies[$src]['count_in']++;
+        $simple = invoice_is_simple($r);
+        if (!$simple || (float) $r['amount_given'] > 0) {
+            $currencies[$src]['count_in']++;
+        }
         // Paiement de fret / transit : l'argent reste à l'agence, rien n'est remis au client (pas de sortie)
-        if (!invoice_is_payment($r)) {
+        if (!invoice_is_payment($r) && (!$simple || (float) $r['amount_received'] > 0)) {
             $currencies[$dst]['out']  += (float) $r['amount_received'];
             $currencies[$dst]['count_out']++;
         }
         $method = (string) ($r['payment_method'] ?: 'Non précisé');
-        $methods[$method][$src] ??= [0, 0.0];
-        $methods[$method][$src][0]++;
-        $methods[$method][$src][1] += (float) $r['amount_given'];
+        if (!$simple || (float) $r['amount_given'] > 0) {
+            $methods[$method][$src] ??= [0, 0.0];
+            $methods[$method][$src][0]++;
+            $methods[$method][$src][1] += (float) $r['amount_given'];
+        }
         $op = (string) $r['operation_type'];
         $operations[$op] = ($operations[$op] ?? 0) + 1;
     }
@@ -236,8 +242,8 @@ dash_header('Clôture de caisse', 'closing');
                     <td data-label="Heure"><?= e(substr((string) ($r['created_at'] ?: ''), 11, 5) ?: '—') ?></td>
                     <td data-label="Client"><?= e($r['client_name']) ?></td>
                     <td data-label="Opération"><?= e(OPERATION_TYPES[$r['operation_type']] ?? $r['operation_type']) ?></td>
-                    <td data-label="Remis" class="num"><?= e(money($r['amount_given'], $r['source_currency'])) ?></td>
-                    <td data-label="Versé" class="num"><?= e(money($r['amount_received'], $r['target_currency'])) ?></td>
+                    <td data-label="Remis" class="num"><?= invoice_is_simple($r) && (float) $r['amount_given'] <= 0 ? '—' : e(money($r['amount_given'], $r['source_currency'])) ?></td>
+                    <td data-label="Versé" class="num"><?= invoice_is_simple($r) && (float) $r['amount_received'] <= 0 ? '—' : e(money($r['amount_received'], $r['target_currency'])) ?></td>
                     <td data-label="Paiement"><?= e((string) $r['payment_method']) ?></td>
                     <td data-label="Statut"><?= badge($r['status'], INVOICE_STATUSES) ?></td>
                     <td data-label="Agent"><?= e((string) $r['agent_name']) ?></td>

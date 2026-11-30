@@ -64,7 +64,7 @@ $monthNames = ['01' => 'Janv.', '02' => 'Févr.', '03' => 'Mars', '04' => 'Avr.'
                '07' => 'Juil.', '08' => 'Août', '09' => 'Sept.', '10' => 'Oct.', '11' => 'Nov.', '12' => 'Déc.'];
 
 // ---------- Listes ----------
-$recentInvoices = db_all('SELECT id, invoice_number, client_name, amount_given, source_currency, status, issue_date FROM invoices ORDER BY id DESC LIMIT 10');
+$recentInvoices = db_all('SELECT id, invoice_number, client_name, operation_type, receipt_mode, amount_given, source_currency, amount_received, target_currency, status, issue_date FROM invoices ORDER BY id DESC LIMIT 10');
 $invoiceCount   = (int) db_value('SELECT COUNT(*) FROM invoices');
 $printers       = db_all('SELECT printer_name, printer_location, is_default, last_status, last_checked_at FROM printers WHERE is_active = 1 ORDER BY is_default DESC, printer_name LIMIT 5');
 
@@ -143,7 +143,7 @@ dash_header('Accueil', 'index');
                         <td><a href="invoices.php?action=view&amp;id=<?= (int) $inv['id'] ?>" class="link-strong"><?= e($inv['invoice_number']) ?></a></td>
                         <td><?= e($inv['client_name']) ?></td>
                         <td><?= e(fdate($inv['issue_date'])) ?></td>
-                        <td class="num"><?= e(money($inv['amount_given'], $inv['source_currency'])) ?></td>
+                        <td class="num"><?= e(invoice_list_amount($inv)) ?></td>
                         <td><?= badge($inv['status'], INVOICE_STATUSES) ?></td>
                     </tr>
                 <?php endforeach; ?>
