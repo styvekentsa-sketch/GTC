@@ -10,6 +10,7 @@
  *   image réduite à 1 800 px (lisible à l'écran, peu exploitable pour une contrefaçon).
  * - PDF (m=pdf) : envoyé uniquement au lecteur de la fiche (PDF.js), qui peint le filigrane dans chaque page.
  * - Chaque consultation est enregistrée dans audit_logs ; chaque refus aussi.
+ * - Boîte à documents (m=box : image, m=box-pdf : PDF) : même rendu pour un fichier de box_files (includes/vault_box.php).
  */
 declare(strict_types=1);
 
@@ -24,7 +25,8 @@ $user = vault_guard('plain');   // connexion du Dashboard + rôle VAULT_ROLES
 
 $docId = (int) ($_GET['d'] ?? 0);
 // image : aperçu filigrané · print : même image pour le dossier imprimé (print.php), journalisée comme impression
-$mode  = in_array($_GET['m'] ?? '', ['pdf', 'print'], true) ? (string) $_GET['m'] : 'image';
+$mode  = in_array($_GET['m'] ?? '', ['pdf', 'print', 'box', 'box-pdf'], true) ? (string) $_GET['m'] : 'image';
+$isBox = str_starts_with($mode, 'box');   // fichier de la Boîte à documents (lien signé pour ce mode : inutilisable pour une pièce KYC)
 $valid = vault_viewer_check($docId, $mode, (int) ($_GET['e'] ?? 0), (string) ($_GET['s'] ?? ''));
 session_write_close();   // la session n'est plus modifiée : les autres requêtes de l'agent ne sont pas bloquées
 
@@ -43,9 +45,13 @@ if (!$valid) {
     viewer_fail(403, 'Lien de consultation expiré ou invalide. Rouvrez la fiche du client.');
 }
 
-// ---------- Document et client ----------
-$st = vault_db()->prepare('SELECT d.id, d.type_document, d.libelle, d.chemin_fichier, d.mime_type, c.uuid, c.nom_complet
-                           FROM client_documents d JOIN clients c ON c.id = d.client_id WHERE d.id = ?');
+// ---------- Document et client (ou fichier de la Boîte à documents) ----------
+if ($isBox) {
+    $st = vault_db()->prepare('SELECT id, nom, chemin_fichier, mime_type FROM box_files WHERE id = ?');
+} else {
+    $st = vault_db()->prepare('SELECT d.id, d.type_document, d.libelle, d.chemin_fichier, d.mime_type, c.uuid, c.nom_complet
+                               FROM client_documents d JOIN clients c ON c.id = d.client_id WHERE d.id = ?');
+}
 $st->execute([$docId]);
 $doc = $st->fetch();
 if (!$doc) {
@@ -60,7 +66,7 @@ if ($base === false || $path === false || !str_starts_with($path, $base . DIRECT
     viewer_fail(404, 'Fichier introuvable sur le serveur.');
 }
 $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path) ?: '';
-$label = kyc_doc_label((string) $doc['type_document'], $doc['libelle']);
+$label = $isBox ? (string) $doc['nom'] : kyc_doc_label((string) $doc['type_document'], $doc['libelle']);
 
 // En-têtes communs : jamais en cache, jamais interprété autrement, jamais intégrable par un autre site
 header('Cache-Control: no-store, private, max-age=0');
@@ -72,13 +78,21 @@ header('Referrer-Policy: no-referrer');
 header('X-Robots-Tag: noindex, nofollow');
 
 // ---------- PDF : lecteur de la fiche uniquement ----------
-if ($mode === 'pdf') {
+if ($mode === 'pdf' || $mode === 'box-pdf') {
     if ($mime !== 'application/pdf') {
         viewer_fail(415, 'Ce document n\'est pas un PDF.');
     }
     // Requête Fetch du lecteur (en-tête ajouté par client.php) : ouvrir l'adresse directement ne télécharge rien
     if (($_SERVER['HTTP_X_GTC_VIEWER'] ?? '') !== '1' || ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'empty') !== 'empty') {
-        viewer_fail(403, 'Ce document se consulte uniquement depuis la fiche du client.');
+        viewer_fail(403, 'Ce document se consulte uniquement depuis GTC-Vault.');
+    }
+    if ($isBox) {
+        vault_audit('box_view', null, null, $user['name'] . ' a consulté « ' . $label . ' » (PDF, Boîte à documents, fichier #' . $doc['id'] . ')');
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="document.pdf"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
+        exit;
     }
     // PDF lu pour le dossier imprimé (print.php envoie X-GTC-Print) : journalisé comme impression
     $printing = ($_SERVER['HTTP_X_GTC_PRINT'] ?? '') === '1';
@@ -132,10 +146,14 @@ if ($printing) {
     imagefilter($out, IMG_FILTER_CONTRAST, -8);
     imageconvolution($out, [[0, -1, 0], [-1, 6, -1], [0, -1, 0]], 2, 0);
 }
-viewer_watermark($out, vault_watermark_text(), 'Réf. ' . substr($doc['uuid'], 0, 8) . ' · pièce #' . $doc['id'] . ($printing ? ' · impression enregistrée' : ' · consultation enregistrée'), $printing);
+viewer_watermark($out, vault_watermark_text(), ($isBox ? 'Boîte · fichier #' . $doc['id'] : 'Réf. ' . substr($doc['uuid'], 0, 8) . ' · pièce #' . $doc['id']) . ($printing ? ' · impression enregistrée' : ' · consultation enregistrée'), $printing);
 
-vault_audit($printing ? 'document_print' : 'document_view', $doc, (int) $doc['id'],
-    $user['name'] . ($printing ? ' a imprimé « ' : ' a consulté « ') . $label . ' » du client ' . $doc['nom_complet']);
+if ($isBox) {
+    vault_audit('box_view', null, null, $user['name'] . ' a consulté « ' . $label . ' » (Boîte à documents, fichier #' . $doc['id'] . ')');
+} else {
+    vault_audit($printing ? 'document_print' : 'document_view', $doc, (int) $doc['id'],
+        $user['name'] . ($printing ? ' a imprimé « ' : ' a consulté « ') . $label . ' » du client ' . $doc['nom_complet']);
+}
 
 header('Content-Type: image/jpeg');
 header('Content-Disposition: inline; filename="apercu-filigrane.jpg"');

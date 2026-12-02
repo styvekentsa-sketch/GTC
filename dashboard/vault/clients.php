@@ -414,11 +414,50 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
         <noscript><button type="submit" class="btn btn--ghost btn--sm">Rechercher</button></noscript>
     </form>
     <div class="toolbar__actions">
-        <!-- Client connu seulement par ses documents (factures, virements, RIB…) : dossier provisoire -->
-        <a href="vault/entreprise-pieces.php" class="btn btn--ghost" title="Inscrire un client à partir de ses documents : factures, reçus, virements, RIB, contrats (même scannés)"><?= icon('receipt') ?> Dossier sur documents</a>
-        <a href="vault/clients-nouveau.php" class="btn btn--primary"><?= icon('plus') ?> Nouveau client</a>
+        <!-- Boîte à documents : anciens reçus et factures rangés sans dossier client (vault/boite.php) -->
+        <a href="vault/boite.php" class="btn btn--ghost" title="Anciens reçus, factures et documents rangés comme dans un explorateur de fichiers"><?= icon('archive') ?> Boîte à documents</a>
+        <!-- « Ajouter » : on demande d'abord ce que l'agent veut faire (sans JavaScript : nouveau client) -->
+        <a href="vault/clients-nouveau.php" class="btn btn--primary" data-add-choice><?= icon('plus') ?> Ajouter</a>
     </div>
 </div>
+
+<!-- ==================== QUE VOULEZ-VOUS FAIRE ? ==================== -->
+<dialog id="add-choice" class="vault-dialog vault-dialog--wide" aria-labelledby="add-choice-title">
+    <div class="vault-dialog__head">
+        <span class="vault-dialog__icon"><?= icon('plus') ?></span>
+        <div>
+            <h2 id="add-choice-title">Que voulez-vous faire ?</h2>
+            <p>Choisissez selon ce que vous avez entre les mains.</p>
+        </div>
+        <button type="button" class="icon-btn" data-choice-close aria-label="Fermer"><?= vault_icon('x') ?></button>
+    </div>
+    <nav class="vault-choices" aria-label="Type d'ajout">
+        <a href="vault/boite.php?ajouter=1" class="vault-choice">
+            <span class="vault-choice__icon vault-choice__icon--box"><?= icon('archive') ?></span>
+            <span class="vault-choice__text">
+                <strong>Ranger d'anciens documents <span class="vault-choice__tag">Sans formulaire</span></strong>
+                <small>Anciens reçus, factures, paiements… glissés dans la Boîte à documents, classés en dossiers. Aucune information obligatoire, aucun dossier client créé.</small>
+            </span>
+            <?= icon('arrow') ?>
+        </a>
+        <a href="vault/clients-nouveau.php" class="vault-choice">
+            <span class="vault-choice__icon vault-choice__icon--kyc"><?= vault_icon('id-card') ?></span>
+            <span class="vault-choice__text">
+                <strong>Enregistrer un nouveau client</strong>
+                <small>Dossier KYC complet : identité, téléphone et pièces officielles (CNI, passeport, RCCM…).</small>
+            </span>
+            <?= icon('arrow') ?>
+        </a>
+        <a href="vault/entreprise-pieces.php" class="vault-choice">
+            <span class="vault-choice__icon vault-choice__icon--docs"><?= icon('receipt') ?></span>
+            <span class="vault-choice__text">
+                <strong>Créer un dossier client à partir de documents</strong>
+                <small>Client actif connu seulement par ses factures, virements ou RIB : dossier provisoire, à compléter et vérifier plus tard.</small>
+            </span>
+            <?= icon('arrow') ?>
+        </a>
+    </nav>
+</dialog>
 
 <!-- ==================== RÉSULTATS ==================== -->
 <section class="panel vault-results" id="results" aria-live="polite" aria-busy="false">
@@ -532,6 +571,15 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
   });
 
   lastQuery = input.value.trim();
+
+  // « Ajouter » : choix de l'action (ranger des archives, nouveau client, dossier sur documents)
+  var choice = document.getElementById('add-choice');
+  document.querySelector('[data-add-choice]').addEventListener('click', function (e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || typeof choice.showModal !== 'function') return;
+    e.preventDefault();
+    choice.showModal();
+  });
+  choice.addEventListener('click', function (e) { if (e.target === choice || e.target.closest('[data-choice-close]')) choice.close(); });
 })();
 </script>
 

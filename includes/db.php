@@ -318,6 +318,10 @@ function db_ensure_schema(PDO $pdo): void
     if (!db_column_exists($pdo, 'commercial_invoices', 'vault_client_id')) {
         db_link_vault_columns($pdo, 'commercial_invoices', false);
     }
+    if (!db_table_exists($pdo, 'box_files')) {
+        // GTC-Vault : Boîte à documents (anciens reçus, factures… rangés sans dossier client, dashboard/vault/boite.php)
+        db_install_box($pdo);
+    }
     if (!db_table_exists($pdo, 'sdrive_documents')) {
         // Connexion temps réel avec S-Drive : file d'envoi, webhooks reçus, documents déposés (includes/sdrive.php)
         db_install_sdrive($pdo);
@@ -1144,6 +1148,54 @@ function db_install_kyc(PDO $pdo): void
               'CREATE INDEX idx_audit_action_date ON audit_logs (action, created_at)'] as $sql) {
         $pdo->exec($sql);
     }
+}
+
+/**
+ * GTC-Vault : Boîte à documents (includes/vault_box.php) — gestionnaire de fichiers sans dossier client.
+ * box_folders : dossiers imbriqués (parent_id NULL = racine) ; note : informations conservées d'un dossier client rangé.
+ * box_files   : fichiers (folder_id NULL = racine), métadonnées toutes facultatives (nature, date, tiers, note) ;
+ *               sha256 : empreinte du contenu (un même document déposé deux fois est signalé).
+ * Liens entre dossiers et fichiers contrôlés par l'application (un dossier n'est supprimé que vide).
+ */
+function db_install_box(PDO $pdo): void
+{
+    ['pk' => $pk, 'fk' => $fk, 'dt' => $dt, 'suffix' => $suffix] = db_types();
+    $ascii = DB_DRIVER === 'mysql' ? ' CHARACTER SET ascii COLLATE ascii_bin' : '';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS box_folders (
+        id {$pk},
+        uuid VARCHAR(36){$ascii} NOT NULL,
+        parent_id {$fk} NULL,
+        nom VARCHAR(120) NOT NULL,
+        note VARCHAR(500) NULL,
+        created_at {$dt} NOT NULL,
+        updated_at {$dt} NOT NULL,
+        created_by {$fk} NOT NULL
+    ){$suffix}");
+    $pdo->exec('CREATE UNIQUE INDEX idx_box_folders_uuid ON box_folders (uuid)');
+    $pdo->exec('CREATE INDEX idx_box_folders_parent ON box_folders (parent_id)');
+    $pdo->exec("CREATE TABLE IF NOT EXISTS box_files (
+        id {$pk},
+        uuid VARCHAR(36){$ascii} NOT NULL,
+        folder_id {$fk} NULL,
+        nom VARCHAR(200) NOT NULL,
+        nom_original VARCHAR(255) NOT NULL,
+        nature VARCHAR(20) NULL,
+        date_document DATE NULL,
+        tiers VARCHAR(150) NULL,
+        note VARCHAR(500) NULL,
+        chemin_fichier VARCHAR(255) NOT NULL,
+        taille_fichier INTEGER NOT NULL,
+        mime_type VARCHAR(50) NOT NULL,
+        sha256 CHAR(64){$ascii} NULL,
+        created_at {$dt} NOT NULL,
+        updated_at {$dt} NOT NULL,
+        uploaded_by {$fk} NOT NULL
+    ){$suffix}");
+    $pdo->exec('CREATE UNIQUE INDEX idx_box_files_uuid ON box_files (uuid)');
+    $pdo->exec('CREATE UNIQUE INDEX idx_box_files_chemin ON box_files (chemin_fichier)');
+    $pdo->exec('CREATE INDEX idx_box_files_folder ON box_files (folder_id, created_at)');
+    $pdo->exec('CREATE INDEX idx_box_files_sha ON box_files (sha256)');
+    $pdo->exec('CREATE INDEX idx_box_files_nature ON box_files (nature)');
 }
 
 /**

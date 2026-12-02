@@ -155,7 +155,12 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
 
 <?php $fromPieces = ($client['review_source'] ?? '') === 'pieces_commerciales';   // entreprise-pieces.php
 if ($client['review_status'] === 'pending'):
-    $canVerify = !$missing && ((int) $client['created_by'] !== (int) $user['id'] || ($user['role'] ?? '') === 'admin'); ?>
+    $canVerify = !$missing && ((int) $client['created_by'] !== (int) $user['id'] || ($user['role'] ?? '') === 'admin');
+    $canBox = false;
+    if ($fromPieces) {   // dossier « sur documents » qui n'est qu'une archive : peut rejoindre la Boîte à documents
+        require_once __DIR__ . '/../../includes/vault_box.php';
+        $canBox = box_import_refusal($client) === null;
+    } ?>
     <!-- Dossier provisoire créé depuis la caisse (dashboard/client-quick.php) : à compléter puis valider (double contrôle) -->
     <div class="alert alert--info vault-review" role="status" data-review-banner>
         <?= icon('clock') ?>
@@ -169,6 +174,11 @@ if ($client['review_status'] === 'pending'):
             <?= csrf_field() ?>
             <input type="hidden" name="uuid" value="<?= h($client['uuid']) ?>">
             <input type="hidden" name="back" value="vault/client.php?uuid=<?= h($client['uuid']) ?>">
+            <?php if ($canBox): ?>
+                <!-- Simple archive (ancien reçu, ancienne facture) : dossier rangé dans la Boîte à documents (vault/boite.php) -->
+                <button type="submit" name="op" value="to_box" class="btn btn--ghost btn--sm" data-client-to-box
+                        data-confirm="Ranger « <?= h($client['nom_complet']) ?> » dans la Boîte à documents ?&#10;&#10;Ses documents y passent dans un dossier à son nom (téléphone, adresse et N° conservés dans la note du dossier). La fiche client est retirée du répertoire KYC."><?= icon('archive') ?> Ranger dans la Boîte</button>
+            <?php endif; ?>
             <button type="submit" name="op" value="verify" class="btn btn--primary btn--sm" data-client-verify<?= $canVerify ? '' : ' disabled' ?>
                     data-confirm="Valider le dossier KYC de <?= h($client['nom_complet']) ?> ?&#10;&#10;Confirmez que les pièces correspondent à l'original présenté par le client."
                     title="<?= $missing ? 'Ajoutez d\'abord les pièces manquantes' : ($canVerify ? 'Valider le dossier' : 'Vous avez créé ce dossier : une autre personne doit le valider') ?>"><?= icon('check') ?> Valider le dossier</button>

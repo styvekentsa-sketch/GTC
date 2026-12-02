@@ -413,6 +413,13 @@ vault_header('GTC-Vault · Dossier sur documents');
         déposez-les, reprenez les informations repérées, enregistrez. Le dossier est créé <strong>provisoire</strong> (pièces officielles à obtenir plus tard).</p>
 </div>
 
+<!-- Simples archives : la Boîte à documents évite de créer un dossier client (vault/boite.php) -->
+<p class="alert alert--info box-hint" data-box-hint>
+    <?= icon('archive') ?>
+    <span>Vous rangez seulement <strong>d'anciens reçus ou factures</strong>, sans vouloir créer de dossier client ?
+        Utilisez la <a href="vault/boite.php?ajouter=1" class="link-strong">Boîte à documents</a> : glissez les fichiers, aucune information n'est demandée.</span>
+</p>
+
 <?php if ($flash && isset($_GET['ok'])): ?>
     <div class="alert alert--success" role="status" data-biz-flash>
         <?= icon('check') ?>

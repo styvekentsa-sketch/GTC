@@ -8,6 +8,8 @@
  *   op=add_document  pièce ajoutée au dossier (compléter un dossier provisoire créé depuis la caisse) ;
  *   op=verify    dossier provisoire vérifié et validé : pièces complètes, jamais par la personne qui l'a créé
  *                (double contrôle), sauf un administrateur ;
+ *   op=to_box    dossier provisoire « sur documents » rangé dans la Boîte à documents (vault/boite.php) : ses documents
+ *                passent dans un dossier à son nom, la fiche client est retirée (includes/vault_box.php) ;
  *   op=delete    suppression DÉFINITIVE du dossier, de ses pièces (fichiers) et de sa photo de profil —
  *                administrateurs uniquement, et refusée si des reçus ou factures sont rattachés au dossier :
  *                la preuve d'identification d'une opération doit être conservée (obligation KYC / LBC-FT) ;
@@ -111,6 +113,35 @@ switch ($op) {
             . ' (' . count($files) . ' pièce' . (count($files) > 1 ? 's' : '') . ', ' . $removed . ' fichier' . ($removed > 1 ? 's' : '') . ' effacé' . ($removed > 1 ? 's' : '') . ')');
         flash('success', 'Dossier de ' . $name . ' supprimé définitivement, avec ses pièces.');
         redirect('../' . $toList());
+
+    // Dossier « sur documents » qui n'était qu'une archive : rangé dans la Boîte à documents
+    case 'to_box':
+        require_once __DIR__ . '/../../includes/vault_box.php';
+        if ($why = box_import_refusal($client)) {
+            flash('error', $why);
+            redirect('../' . $back);
+        }
+        $pdo->beginTransaction();
+        try {
+            $res = box_import_client($pdo, $client, (int) $user['id']);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            error_log('[GTC-Vault rangement dans la boîte] ' . $e->getMessage());
+            flash('error', 'Le rangement a échoué : le dossier est intact. Réessayez.');
+            redirect('../' . $back);
+        }
+        avatar_delete_file($client['avatar_path']);
+        vault_audit('client_to_box', $client, null, $user['name'] . ' a rangé le dossier « ' . $name . ' » dans la Boîte à documents ('
+            . $res['files'] . ' document' . ($res['files'] > 1 ? 's' : '') . ', fiche client retirée du répertoire)');
+        try {
+            require_once __DIR__ . '/../../includes/sdrive_vault.php';
+            sdrive_on_vault('client_delete', $client);   // copie chiffrée éventuelle dans S-Drive : retirée avec la fiche
+        } catch (Throwable $e) {
+            error_log('[GTC-Vault] S-Drive : ' . $e->getMessage());
+        }
+        flash('success', '« ' . $name . ' » est rangé dans la Boîte à documents (' . $res['files'] . ' document' . ($res['files'] > 1 ? 's' : '') . ').');
+        redirect('boite.php?f=' . rawurlencode((string) $res['folder']['uuid']));
 
     // Pièce ajoutée à un dossier existant (compléter un dossier provisoire créé depuis la caisse, renouveler une CNI…)
     case 'add_document':
