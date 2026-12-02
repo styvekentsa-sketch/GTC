@@ -215,12 +215,7 @@ code {
 .sidebar__logo {
   display: grid;
   place-items: center;
-  flex-shrink: 0;
-  /* Logo officiel en couleurs, comme sur le site, le Hub, la connexion et les reçus : posé sur un fond blanc
-     (le bleu de la charte resterait peu lisible directement sur la barre sombre) */
-  padding: 0.5rem 0.875rem;
-  border-radius: 10px;
-  background: #fff;
+  flex-shrink: 0;   /* logo officiel en couleurs, comme sur le site, le Hub, la connexion et les reçus, sans fond */
 }
 
 .sidebar__logo img {
@@ -2573,7 +2568,7 @@ tr.is-live-updated > td { animation: invite-flash 2.4s ease; }
    Classe « sb-collapsed » sur <html> (posée avant l'affichage : aucun saut au chargement) ;
    « sb-anim » : animation seulement quand l'utilisateur bascule, jamais au chargement de la page.
    ========================================================================== */
-.sidebar__mark { display: none; width: 40px; height: 40px; padding: 4px; border-radius: 10px; background: #fff; }   /* même fond blanc que le logo complet */
+.sidebar__mark { display: none; width: 34px; height: 34px; border-radius: 10px; }
 
 /* Bouton de la barre supérieure */
 .topbar__collapse {
