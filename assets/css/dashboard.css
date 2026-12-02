@@ -2615,6 +2615,8 @@ tr.is-live-updated > td { animation: invite-flash 2.4s ease; }
   html.sb-anim .dash-main { transition: margin-left 0.22s cubic-bezier(0.4, 0, 0.2, 1); }
 
   html.sb-collapsed { --sidebar-w: 76px; }
+  /* Menu réduit : le contenu occupe toute la largeur libérée (le Hub garde sa grille centrée) */
+  html.sb-collapsed body:not(.dash--hub) .dash-content { max-width: none; }
   html.sb-collapsed .sidebar { padding-inline: 0.75rem; }
   html.sb-collapsed .sidebar__brand { align-items: center; padding-inline: 0; padding-bottom: 0.875rem; }
   html.sb-collapsed .sidebar__logo, html.sb-collapsed .sidebar__name { display: none; }
