@@ -10,6 +10,7 @@
  * 8. Taux de change de l'entreprise : écart, lignes modifiées, import du marché
  * 9. Plusieurs onglets : avertissement si le compte change dans un autre onglet
  * 10. Menus d'actions des tableaux (bouton « ⋮ »)
+ * 11. Noms des fichiers envoyés : caractères refusés par le pare-feu de l'hébergeur remplacés
  */
 (function () {
   'use strict';
@@ -793,4 +794,27 @@
     window.addEventListener('focus', function () { poll(); });
     schedule();
   })();
+
+  /* ---------- 11. Noms des fichiers envoyés ----------
+   * Le pare-feu de l'hébergeur (règles anti-injection) refuse en 403 tout envoi dont un NOM DE FICHIER contient
+   * « ' », « ; » ou « = » (ex. « Relevé d'identité.pdf »). Juste avant l'envoi d'un formulaire avec fichiers, chaque nom
+   * est ramené aux caractères sûrs — la règle même que le serveur applique au nom conservé (lettres, chiffres, espace,
+   * « . _ ( ) - ») : le nom enregistré ne change donc pas. Écouteur en phase de remontée : il passe après les scripts
+   * propres aux pages (contrôles, recopie des fichiers glissés-déposés) et ignore un envoi qu'ils ont annulé. */
+  var UNSAFE_NAME = /[^\p{L}\p{N} ._()\-]/gu;
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form || !/multipart/i.test(form.enctype || '')) return;
+    form.querySelectorAll('input[type="file"]').forEach(function (input) {
+      if (input.disabled || !input.files || !input.files.length) return;
+      var changed = false, dt;
+      try { dt = new DataTransfer(); } catch (err) { return; }   // navigateur ancien : fichiers envoyés tels quels
+      Array.prototype.forEach.call(input.files, function (file) {
+        var safe = file.name.replace(UNSAFE_NAME, '_');
+        if (safe !== file.name) changed = true;
+        dt.items.add(safe === file.name ? file : new File([file], safe, { type: file.type, lastModified: file.lastModified }));
+      });
+      if (changed) input.files = dt.files;
+    });
+  });
 })();
