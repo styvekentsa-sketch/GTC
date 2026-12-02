@@ -414,8 +414,8 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
         <noscript><button type="submit" class="btn btn--ghost btn--sm">Rechercher</button></noscript>
     </form>
     <div class="toolbar__actions">
-        <!-- Entreprise connue seulement par ses factures / reçus : dossier provisoire, pièces commerciales -->
-        <a href="vault/entreprise-pieces.php" class="btn btn--ghost" title="Inscrire une entreprise à partir de ses factures et reçus"><?= icon('receipt') ?> Entreprise sur factures</a>
+        <!-- Client connu seulement par ses documents (factures, virements, RIB…) : dossier provisoire -->
+        <a href="vault/entreprise-pieces.php" class="btn btn--ghost" title="Inscrire un client à partir de ses documents : factures, reçus, virements, RIB, contrats (même scannés)"><?= icon('receipt') ?> Dossier sur documents</a>
         <a href="vault/clients-nouveau.php" class="btn btn--primary"><?= icon('plus') ?> Nouveau client</a>
     </div>
 </div>

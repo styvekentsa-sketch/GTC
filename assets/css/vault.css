@@ -631,3 +631,7 @@ tr.is-archived .link-strong { color: var(--text); }
 }
 #biz-dup .biz-dup__item { display: grid; grid-template-columns: 1rem minmax(0, 1fr); align-items: start; gap: 0.625rem; }
 #biz-dup .biz-dup__item input[type="radio"] { width: 1rem; height: 1rem; min-width: 0; margin: 0.2rem 0 0; }
+.biz-file .link-btn { padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.biz-file__status--ocr { color: var(--blue); }
+.biz-file__status--ocrdone { color: var(--green-ink, #166534); font-weight: 600; }
+.biz-chip--person { border-style: dashed; }

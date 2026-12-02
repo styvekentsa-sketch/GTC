@@ -75,6 +75,10 @@ const KYC_DIAL_CODES  = [                                       // indicatif => 
     '+234' => ['NG', 'Nigeria'],      '+225' => ['CI', "Côte d'Ivoire"],      '+221' => ['SN', 'Sénégal'],
     '+33'  => ['FR', 'France'],       '+32'  => ['BE', 'Belgique'],           '+1'   => ['US', 'États-Unis / Canada'],
     '+971' => ['AE', 'Émirats arabes unis'], '+86' => ['CN', 'Chine'],
+    // Partenaires étrangers (documents commerciaux : fournisseurs, banques)
+    '+41'  => ['CH', 'Suisse'],       '+49'  => ['DE', 'Allemagne'],          '+44'  => ['GB', 'Royaume-Uni'],
+    '+39'  => ['IT', 'Italie'],       '+34'  => ['ES', 'Espagne'],            '+352' => ['LU', 'Luxembourg'],
+    '+31'  => ['NL', 'Pays-Bas'],     '+48'  => ['PL', 'Pologne'],            '+90'  => ['TR', 'Turquie'],
 ];
 /** Libellés des types de pièces (colonne client_documents.type_document). */
 const KYC_DOC_LABELS = [
@@ -291,10 +295,11 @@ function vault_watermark_text(): string
  * Contrôle d'un fichier envoyé (formulaire KYC, saisie rapide depuis la caisse, ajout de pièce) :
  * [extension, mime] ou message d'erreur. Type lu dans le contenu du fichier, jamais dans son nom.
  */
-function kyc_check_file(array $f): array|string
+function kyc_check_file(array $f, int $max = KYC_MAX_BYTES): array|string
 {
-    if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE || $f['size'] > KYC_MAX_BYTES) {
-        return 'Fichier trop lourd (5 Mo au maximum).';
+    // $max : 5 Mo pour une pièce d'identité ; davantage pour une liasse scannée (vault/entreprise-pieces.php)
+    if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE || $f['size'] > $max) {
+        return 'Fichier trop lourd (' . round($max / 1048576) . ' Mo au maximum).';
     }
     if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
         return 'Le fichier n\'a pas pu être reçu, réessayez.';

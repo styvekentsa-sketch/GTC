@@ -161,7 +161,7 @@ if ($client['review_status'] === 'pending'):
         <?= icon('clock') ?>
         <div>
             <p><strong>Dossier provisoire — en attente de vérification</strong></p>
-            <p><?= $fromPieces ? 'Entreprise inscrite à partir de factures / reçus' : 'Créé depuis le poste de caisse' ?> par <?= h($client['created_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['created_at']))) ?>.
+            <p><?= $fromPieces ? 'Dossier créé à partir de documents (factures, paiements…)' : 'Créé depuis le poste de caisse' ?> par <?= h($client['created_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['created_at']))) ?>.
                 <?= $missing ? 'Pièces à ajouter : ' . h(implode(', ', $missing)) . '. ' : 'Pièces au complet : ' ?>
                 vérifiez-les avec l'original puis validez le dossier.</p>
         </div>
@@ -175,7 +175,7 @@ if ($client['review_status'] === 'pending'):
         </form>
     </div>
 <?php elseif ($client['review_source'] && $client['reviewed_at']): ?>
-    <p class="vault-reviewed" data-reviewed><?= icon('check') ?> <?= $fromPieces ? 'Entreprise inscrite sur factures / reçus' : 'Dossier créé depuis la caisse' ?>, vérifié et validé par <?= h($client['reviewed_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['reviewed_at']))) ?>.</p>
+    <p class="vault-reviewed" data-reviewed><?= icon('check') ?> <?= $fromPieces ? 'Dossier créé sur documents' : 'Dossier créé depuis la caisse' ?>, vérifié et validé par <?= h($client['reviewed_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['reviewed_at']))) ?>.</p>
 <?php endif; ?>
 
 <?php if ($client['archived_at']): [$ad, $at] = vault_date($client['archived_at']); ?>
