@@ -16,6 +16,8 @@ Options -Indexes
 
 # Page introuvable aux couleurs du site (liens absolus : fonctionne à toute profondeur d'adresse)
 ErrorDocument 404 /404.php
+# Accès refusé (dossier sans page, fichier protégé, requête bloquée) : page aux couleurs de GTC
+ErrorDocument 403 /403.php
 
 AddDefaultCharset UTF-8
 

@@ -5323,3 +5323,10 @@ a[href^="tel:"] { white-space: nowrap; }
   .tst-slider.is-ready .tst-slider__viewport { opacity: 1; transform: none; }
   .tst-slider.is-ready .tst-slide.is-active * { animation: none !important; }
 }
+
+/* Page 403 (403.php) : adresse refusée et retour */
+.notfound__url { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2); max-width: 100%; margin-top: var(--space-5); padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-slate-50, #f8fafc); font-size: var(--fs-sm); }
+.notfound__url span { color: var(--color-text-muted); }
+.notfound__url code { overflow-wrap: anywhere; color: var(--color-navy-900); font-weight: 600; }
+.notfound__actions { margin-top: var(--space-5); }
+.notfound__actions .btn { display: inline-flex; align-items: center; gap: var(--space-2); }
