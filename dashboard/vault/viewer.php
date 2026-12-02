@@ -44,7 +44,7 @@ if (!$valid) {
 }
 
 // ---------- Document et client ----------
-$st = vault_db()->prepare('SELECT d.id, d.type_document, d.chemin_fichier, d.mime_type, c.uuid, c.nom_complet
+$st = vault_db()->prepare('SELECT d.id, d.type_document, d.libelle, d.chemin_fichier, d.mime_type, c.uuid, c.nom_complet
                            FROM client_documents d JOIN clients c ON c.id = d.client_id WHERE d.id = ?');
 $st->execute([$docId]);
 $doc = $st->fetch();
@@ -60,7 +60,7 @@ if ($base === false || $path === false || !str_starts_with($path, $base . DIRECT
     viewer_fail(404, 'Fichier introuvable sur le serveur.');
 }
 $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path) ?: '';
-$label = KYC_DOC_LABELS[$doc['type_document']] ?? 'Document';
+$label = kyc_doc_label((string) $doc['type_document'], $doc['libelle']);
 
 // En-têtes communs : jamais en cache, jamais interprété autrement, jamais intégrable par un autre site
 header('Cache-Control: no-store, private, max-age=0');

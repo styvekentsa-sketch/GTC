@@ -50,12 +50,12 @@ if (!$client) {
 
 // ---------- Pièces du dossier : liens signés propres à l'impression ----------
 $docs = [];
-foreach (db_all('SELECT id, type_document, mime_type FROM client_documents WHERE client_id = ? ORDER BY created_at, id', [(int) $client['id']]) as $d) {
+foreach (db_all('SELECT id, type_document, libelle, mime_type FROM client_documents WHERE client_id = ? ORDER BY created_at, id', [(int) $client['id']]) as $d) {
     $isPdf  = $d['mime_type'] === 'application/pdf';
     $docs[] = [
         'id'    => (int) $d['id'],
         'type'  => $d['type_document'],
-        'label' => KYC_DOC_LABELS[$d['type_document']] ?? 'Document',
+        'label' => kyc_doc_label((string) $d['type_document'], $d['libelle']),
         'kind'  => $isPdf ? 'pdf' : 'image',
         'src'   => vault_viewer_url((int) $d['id'], $isPdf ? 'pdf' : 'print'),
     ];

@@ -45,7 +45,7 @@ $st = vault_db()->prepare('SELECT c.id, c.uuid, c.type_client, c.nom_complet, c.
                                   c.created_at, c.updated_at, c.avatar_path, c.created_by, u.name AS created_by_name,
                                   c.archived_at, ua.name AS archived_by_name,
                                   c.review_status, c.review_source, c.reviewed_at, ur.name AS reviewed_by_name,
-                                  d.id AS doc_id, d.type_document, d.nom_original, d.taille_fichier, d.mime_type, d.created_at AS doc_created_at
+                                  d.id AS doc_id, d.type_document, d.libelle, d.nom_original, d.taille_fichier, d.mime_type, d.created_at AS doc_created_at
                            FROM clients c
                            LEFT JOIN users u ON u.id = c.created_by
                            LEFT JOIN users ua ON ua.id = c.archived_by
@@ -69,7 +69,7 @@ foreach ($rows as $r) {
     $docs[] = [
         'id'    => (int) $r['doc_id'],
         'type'  => $r['type_document'],
-        'label' => KYC_DOC_LABELS[$r['type_document']] ?? 'Document',
+        'label' => kyc_doc_label((string) $r['type_document'], $r['libelle']),
         'name'  => (string) $r['nom_original'],
         'size'  => vault_size((int) $r['taille_fichier']),
         'date'  => vault_date($r['doc_created_at']),
@@ -153,14 +153,15 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
     </div>
 </div>
 
-<?php if ($client['review_status'] === 'pending'):
+<?php $fromPieces = ($client['review_source'] ?? '') === 'pieces_commerciales';   // entreprise-pieces.php
+if ($client['review_status'] === 'pending'):
     $canVerify = !$missing && ((int) $client['created_by'] !== (int) $user['id'] || ($user['role'] ?? '') === 'admin'); ?>
     <!-- Dossier provisoire créé depuis la caisse (dashboard/client-quick.php) : à compléter puis valider (double contrôle) -->
     <div class="alert alert--info vault-review" role="status" data-review-banner>
         <?= icon('clock') ?>
         <div>
             <p><strong>Dossier provisoire — en attente de vérification</strong></p>
-            <p>Créé depuis le poste de caisse par <?= h($client['created_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['created_at']))) ?>.
+            <p><?= $fromPieces ? 'Entreprise inscrite à partir de factures / reçus' : 'Créé depuis le poste de caisse' ?> par <?= h($client['created_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['created_at']))) ?>.
                 <?= $missing ? 'Pièces à ajouter : ' . h(implode(', ', $missing)) . '. ' : 'Pièces au complet : ' ?>
                 vérifiez-les avec l'original puis validez le dossier.</p>
         </div>
@@ -174,7 +175,7 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
         </form>
     </div>
 <?php elseif ($client['review_source'] && $client['reviewed_at']): ?>
-    <p class="vault-reviewed" data-reviewed><?= icon('check') ?> Dossier créé depuis la caisse, vérifié et validé par <?= h($client['reviewed_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['reviewed_at']))) ?>.</p>
+    <p class="vault-reviewed" data-reviewed><?= icon('check') ?> <?= $fromPieces ? 'Entreprise inscrite sur factures / reçus' : 'Dossier créé depuis la caisse' ?>, vérifié et validé par <?= h($client['reviewed_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['reviewed_at']))) ?>.</p>
 <?php endif; ?>
 
 <?php if ($client['archived_at']): [$ad, $at] = vault_date($client['archived_at']); ?>
@@ -224,7 +225,7 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
     <!-- Coordonnées -->
     <div class="detail-grid vault-detail">
         <dl class="detail-list">
-            <div><dt>Téléphone</dt><dd><a href="tel:<?= h($client['telephone']) ?>"><?= h(vault_phone($client['telephone'])) ?></a></dd></div>
+            <div><dt>Téléphone</dt><dd><?php if ($client['telephone'] !== ''): ?><a href="tel:<?= h($client['telephone']) ?>"><?= h(vault_phone($client['telephone'])) ?></a><?php else: ?><span class="vault-muted">Non renseigné</span><?php endif; ?></dd></div>
             <div><dt>E-mail</dt><dd><?= $client['email'] ? '<a href="mailto:' . h($client['email']) . '">' . h($client['email']) . '</a>' : '<span class="vault-muted">Non renseigné</span>' ?></dd></div>
             <div><dt><?= $isCompany ? 'N° RCCM' : 'N° CNI / passeport' ?></dt>
                 <dd><span class="vault-copy">

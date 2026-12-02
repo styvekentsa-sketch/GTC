@@ -85,6 +85,12 @@ const KYC_DOC_LABELS = [
     'statut_entreprise' => 'Statuts de l\'entreprise',
     'autre'             => 'Autre document',
 ];
+/** Libellé affiché d'une pièce : libellé précis enregistré (« Facture », « Reçu »…) ou libellé de son type. */
+function kyc_doc_label(string $type, ?string $libelle = null): string
+{
+    $libelle = trim((string) $libelle);
+    return $libelle !== '' ? $libelle : (KYC_DOC_LABELS[$type] ?? 'Document');
+}
 const VIEWER_TTL = 600;   // un lien de consultation vaut 10 minutes, et seulement dans la session qui l'a reçu
 
 if (!function_exists('h')) {
@@ -307,7 +313,7 @@ function kyc_check_file(array $f): array|string
  * Range une pièce contrôlée par kyc_check_file() dans le stockage hors web et l'inscrit dans client_documents.
  * $f : fichier PHP + 'ext' et 'mime'. Retourne le chemin absolu (à effacer si la transaction échoue).
  */
-function kyc_store_document(PDO $pdo, int $clientId, string $type, array $f, int $userId, string $now): string
+function kyc_store_document(PDO $pdo, int $clientId, string $type, array $f, int $userId, string $now, ?string $libelle = null): string
 {
     $dir = KYC_STORAGE_DIR . '/' . date('Y/m');
     if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
@@ -320,9 +326,15 @@ function kyc_store_document(PDO $pdo, int $clientId, string $type, array $f, int
     }
     @chmod($dest, 0640);
     $name = mb_substr((string) preg_replace('/[^\p{L}\p{N} ._()\-]/u', '_', basename((string) $f['name'])), 0, 255);
-    $pdo->prepare('INSERT INTO client_documents (client_id, type_document, nom_original, chemin_fichier, taille_fichier, mime_type, created_at, uploaded_by)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$clientId, $type, $name, $rel, (int) $f['size'], $f['mime'], $now, $userId]);
+    if ($libelle !== null && $libelle !== '') {
+        $pdo->prepare('INSERT INTO client_documents (client_id, type_document, nom_original, chemin_fichier, taille_fichier, mime_type, created_at, uploaded_by, libelle)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$clientId, $type, $name, $rel, (int) $f['size'], $f['mime'], $now, $userId, mb_substr($libelle, 0, 80)]);
+    } else {
+        $pdo->prepare('INSERT INTO client_documents (client_id, type_document, nom_original, chemin_fichier, taille_fichier, mime_type, created_at, uploaded_by)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$clientId, $type, $name, $rel, (int) $f['size'], $f['mime'], $now, $userId]);
+    }
     return $dest;
 }
 

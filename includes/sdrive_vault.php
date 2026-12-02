@@ -156,13 +156,15 @@ function sdrive_vault_archive(int $clientId): ?array
         $add('00-fiche.pdf', sdrive_vault_sheet($c, $docs));
         $absent = [];
         foreach ($docs as $i => $d) {
+            // Nom dans l'archive : libellé précis (« facture », « recu »…) pour une pièce commerciale, sinon le type
+            $slug  = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower(strtr((string) ($d['libelle'] ?? ''), ['ç' => 'c', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'à' => 'a']))), '-') ?: $d['type_document'];
             $path  = realpath(KYC_STORAGE_DIR . '/' . $d['chemin_fichier']);
             $bytes = $base !== false && $path !== false && str_starts_with($path, $base . DIRECTORY_SEPARATOR) ? @file_get_contents($path) : false;
             if ($bytes === false) {
-                $absent[] = sprintf('%02d-%s', $i + 1, $d['type_document']);   // le reste du dossier est transmis quand même
+                $absent[] = sprintf('%02d-%s', $i + 1, $slug);   // le reste du dossier est transmis quand même
                 continue;
             }
-            $add(sprintf('%02d-%s.%s', $i + 1, $d['type_document'], KYC_MIME_TYPES[$d['mime_type']] ?? 'bin'), $bytes);
+            $add(sprintf('%02d-%s.%s', $i + 1, $slug, KYC_MIME_TYPES[$d['mime_type']] ?? 'bin'), $bytes);
         }
         if ($absent) {
             $add('PIECES-ABSENTES.txt', "Fichiers introuvables sur le serveur GTC lors de l'envoi :
@@ -216,7 +218,7 @@ function sdrive_vault_sheet(array $c, array $docs): string
         ['Pièces', $missing ? 'Manque : ' . implode(', ', $missing) : 'Dossier complet'],
     ];
     foreach ($docs as $i => $d) {
-        $rows[] = [sprintf('Pièce %02d', $i + 1), (KYC_DOC_LABELS[$d['type_document']] ?? $d['type_document']) . ' — ajoutée le ' . fdate($d['created_at'], true)];
+        $rows[] = [sprintf('Pièce %02d', $i + 1), kyc_doc_label((string) $d['type_document'], $d['libelle'] ?? null) . ' — ajoutée le ' . fdate($d['created_at'], true)];
     }
     $blue = [0, 81, 165];
     $ink  = [31, 38, 48];

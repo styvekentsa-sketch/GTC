@@ -304,7 +304,7 @@ function render_results(): string
                                     </span>
                                 </span>
                             </td>
-                            <td data-label="Téléphone" class="nowrap"><a href="tel:<?= h($r['telephone']) ?>"><?= mark(vault_phone($r['telephone']), $words) ?></a></td>
+                            <td data-label="Téléphone" class="nowrap"><?php if ($r['telephone'] !== ''): ?><a href="tel:<?= h($r['telephone']) ?>"><?= mark(vault_phone($r['telephone']), $words) ?></a><?php else: ?><span class="vault-muted">—</span><?php endif; ?></td>
                             <td data-label="N° identifiant"><span class="vault-mono"><?= $r['numero_identifiant'] !== null ? mark($r['numero_identifiant'], $words) : '—' ?></span></td>
                             <td data-label="Enregistré le" class="nowrap"><span><?= h($day) ?> <small class="vault-muted"><?= h($time) ?></small></span></td>
                             <td class="actions">
@@ -414,6 +414,8 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
         <noscript><button type="submit" class="btn btn--ghost btn--sm">Rechercher</button></noscript>
     </form>
     <div class="toolbar__actions">
+        <!-- Entreprise connue seulement par ses factures / reçus : dossier provisoire, pièces commerciales -->
+        <a href="vault/entreprise-pieces.php" class="btn btn--ghost" title="Inscrire une entreprise à partir de ses factures et reçus"><?= icon('receipt') ?> Entreprise sur factures</a>
         <a href="vault/clients-nouveau.php" class="btn btn--primary"><?= icon('plus') ?> Nouveau client</a>
     </div>
 </div>

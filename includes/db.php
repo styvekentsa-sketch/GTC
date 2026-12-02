@@ -300,6 +300,10 @@ function db_ensure_schema(PDO $pdo): void
         $pdo->exec('ALTER TABLE clients ADD COLUMN reviewed_at ' . db_types()['dt'] . ' NULL');
         $pdo->exec('CREATE INDEX idx_clients_review ON clients (review_status)');
     }
+    if (db_table_exists($pdo, 'client_documents') && !db_column_exists($pdo, 'client_documents', 'libelle')) {
+        // GTC-Vault : libellé précis d'une pièce « autre » (Facture, Reçu… : entreprise inscrite sur pièces commerciales)
+        $pdo->exec('ALTER TABLE client_documents ADD COLUMN libelle VARCHAR(80) NULL');
+    }
     if (!db_column_exists($pdo, 'clients', 'archived_at')) {
         // GTC-Vault : dossier archivé (masqué du répertoire et de la facturation, conservé et restaurable)
         $pdo->exec('ALTER TABLE clients ADD COLUMN archived_at ' . db_types()['dt'] . ' NULL');
