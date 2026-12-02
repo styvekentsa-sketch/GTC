@@ -536,7 +536,7 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
 <?php if (!$hub && !$embed): ?>
 <aside class="sidebar" id="sidebar" aria-label="Menu du dashboard">
     <div class="sidebar__brand">
-        <span class="sidebar__logo"><img src="<?= e(asset_url('assets/img/logo-gtc-light-436.png', site_root())) ?>" alt="<?= e(GTC_NAME) ?>" width="166" height="41"></span>
+        <span class="sidebar__logo"><img src="<?= e(asset_url('assets/img/logo-gtc-436.png', site_root())) ?>" alt="<?= e(GTC_NAME) ?>" width="166" height="41"></span>
         <img class="sidebar__mark" src="<?= e(site_root()) ?>assets/img/favicon.svg" alt="" width="34" height="34" aria-hidden="true">
         <span class="sidebar__name"><small>Dashboard</small></span>
     </div>

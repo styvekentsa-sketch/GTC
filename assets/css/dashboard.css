@@ -215,13 +215,18 @@ code {
 .sidebar__logo {
   display: grid;
   place-items: center;
-  flex-shrink: 0;   /* barre latérale sombre : version claire du logo, sans fond (assets/img/logo-gtc-light.png) */
+  flex-shrink: 0;
+  /* Logo officiel en couleurs, comme sur le site, le Hub, la connexion et les reçus : posé sur un fond blanc
+     (le bleu de la charte resterait peu lisible directement sur la barre sombre) */
+  padding: 0.5rem 0.875rem;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .sidebar__logo img {
   display: block;
   width: auto;
-  height: 38px;   /* logo officiel horizontal (globe + nom) */
+  height: 42px;   /* logo officiel horizontal (globe + nom) */
 }
 
 .sidebar__name {
@@ -2156,7 +2161,7 @@ body.auth {
 @media (max-height: 760px) {
   .sidebar { padding-top: 0.75rem; }
   .sidebar__brand { padding-bottom: 0.75rem; }
-  .sidebar__logo img { height: 32px; }
+  .sidebar__logo img { height: 34px; }
   .sidebar__nav { padding-top: 0.625rem; }
   .sidebar__link { padding-block: 0.4375rem; }
   .sidebar__footer .sidebar__link { padding-block: 0.375rem; }
@@ -2568,7 +2573,7 @@ tr.is-live-updated > td { animation: invite-flash 2.4s ease; }
    Classe « sb-collapsed » sur <html> (posée avant l'affichage : aucun saut au chargement) ;
    « sb-anim » : animation seulement quand l'utilisateur bascule, jamais au chargement de la page.
    ========================================================================== */
-.sidebar__mark { display: none; width: 34px; height: 34px; border-radius: 10px; }
+.sidebar__mark { display: none; width: 40px; height: 40px; padding: 4px; border-radius: 10px; background: #fff; }   /* même fond blanc que le logo complet */
 
 /* Bouton de la barre supérieure */
 .topbar__collapse {
