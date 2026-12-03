@@ -116,7 +116,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
 
 // ---------- Modifications (POST, jeton CSRF) ----------
 if (empty($_SESSION['csrf_token']) || !hash_equals((string) $_SESSION['csrf_token'], (string) ($_POST['csrf_token'] ?? ''))) {
-    box_error('La page a expiré. Rechargez-la puis recommencez.', 419);
+    // L'utilisateur est bien connecté (vault_guard) : on renvoie le jeton en cours, la page le reprend et
+    // relance l'envoi d'elle-même. Sans risque : un site tiers ne peut ni lire cette réponse, ni envoyer
+    // le cookie de session (SameSite=Strict).
+    box_json(['ok' => false, 'expired' => true, 'csrf' => csrf_token(),
+        'message' => 'La page a expiré. Rechargez-la puis recommencez.'], 419);
 }
 session_write_close();
 // Toute modification (dépôt, classement, déplacement, suppression, rangement de dossiers) : droit « Déposer et classer »

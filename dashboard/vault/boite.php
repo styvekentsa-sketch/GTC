@@ -654,14 +654,21 @@ vault_header($titleOf());
   function size(b) { return b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' Ko' : (b / 1048576).toFixed(1).replace('.', ',') + ' Mo'; }
 
   /** Appel de l'API : FormData envoyé en POST (jeton CSRF ajouté), réponse JSON. */
-  function api(op, fields) {
+  function api(op, fields, retried) {
     var fd = new FormData();
     fd.append('csrf_token', CSRF); fd.append('op', op);
     Object.keys(fields || {}).forEach(function (k) {
       var v = fields[k];
       if (Array.isArray(v)) v.forEach(function (x) { fd.append(k + '[]', x); }); else fd.append(k, v == null ? '' : v);
     });
-    return fetch(API, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(readJson);
+    return fetch(API, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(readJson)
+      .then(function (d) { return !retried && refreshToken(d) ? api(op, fields, true) : d; });
+  }
+  /** Jeton de sécurité renouvelé par le serveur (session renouvelée entre-temps) : repris, l'action est relancée une fois. */
+  function refreshToken(d) {
+    if (!d || !d.expired || !d.csrf) return false;
+    CSRF = d.csrf;
+    return true;
   }
   function readJson(r) {
     if (r.status === 401) { location.href = 'login.php?next=' + encodeURIComponent('vault/boite.php'); throw new Error('401'); }
@@ -1140,7 +1147,7 @@ vault_header($titleOf());
     });
     return dirCache[key];
   }
-  function run(job) {
+  function run(job, retried) {
     setState(job, 'Envoi…', 'live');
     ensureDir(job.folder, job.dirs).then(function (folder) {
       return new Promise(function (resolve) {
@@ -1157,6 +1164,7 @@ vault_header($titleOf());
         xhr.onload = function () {
           var d; try { d = JSON.parse(xhr.responseText); } catch (err) { d = { ok: false, message: xhr.status === 403 ? 'Refusé par le serveur (403)' : 'Erreur du serveur (' + xhr.status + ')' }; }
           if (xhr.status === 401) { d = { ok: false, message: 'Session expirée : reconnectez-vous' }; }
+          if (!retried && refreshToken(d)) { resolve(true); return; }   // nouveau jeton : même fichier renvoyé
           if (d.ok) { batch.bytes += job.file.size; finish(job, 'ok', 'Rangé'); }
           else if (d.duplicate) finish(job, 'dup', d.message);
           else finish(job, 'err', d.message || 'Échec');
@@ -1165,8 +1173,10 @@ vault_header($titleOf());
         xhr.onerror = function () { finish(job, 'err', 'Connexion interrompue'); resolve(); };
         xhr.send(fd);
       });
-    }).catch(function (e) { finish(job, 'err', e.message || 'Dossier impossible à créer'); })
-      .then(function () { running--; trayStatus(); pump(); });
+    }).then(function (again) {
+      if (again) { run(job, true); return; }   // la place dans la file reste prise par ce fichier
+      running--; trayStatus(); pump();
+    }, function (e) { finish(job, 'err', e.message || 'Dossier impossible à créer'); running--; trayStatus(); pump(); });
   }
   function setState(job, text, tone) {
     var s = job.row.querySelector('.box-tray__state');

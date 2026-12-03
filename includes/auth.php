@@ -17,6 +17,7 @@ require_once __DIR__ . '/activity.php';   // journal d'activité (activity_log)
 const AUTH_IDLE_TIMEOUT   = 1800;      // 30 min d'inactivité → déconnexion
 const AUTH_ABSOLUTE_LIMIT = 8 * 3600;  // 8 h maximum par session
 const AUTH_REGEN_INTERVAL = 900;       // nouvel identifiant de session toutes les 15 min
+const AUTH_REGEN_GRACE    = 120;       // l'ancien identifiant reste valable 2 min (requêtes déjà en route)
 const AUTH_MAX_ATTEMPTS   = 5;         // tentatives échouées autorisées PAR ADRESSE E-MAIL…
 const AUTH_LOCK_MINUTES   = 15;        // …par fenêtre de 15 minutes (au-delà, seule cette adresse est verrouillée)
 const AUTH_REMEMBER_COOKIE = 'GTC_REMEMBER';  // « Se souvenir de moi » : cookie « id:jeton »…
@@ -63,6 +64,21 @@ function auth_session_start(): void
 
     $now = time();
 
+    // Ancien identifiant (renouvelé par une requête parallèle, voir auth_session_rotate()) : on suit le nouveau,
+    // pendant une courte période de grâce seulement. Au-delà, l'ancien identifiant ne vaut plus rien.
+    if (isset($_SESSION['destroyed'])) {
+        $next = (string) ($_SESSION['new_session_id'] ?? '');
+        if ($next !== '' && (int) $_SESSION['destroyed'] >= $now - AUTH_REGEN_GRACE) {
+            session_write_close();
+            ini_set('session.use_strict_mode', '0');   // identifiant créé par le serveur lui-même
+            session_id($next);
+            session_start();
+        } else {
+            $_SESSION = [];
+            session_regenerate_id(true);
+        }
+    }
+
     // Expiration (inactivité ou durée maximale)
     if (isset($_SESSION['user_id'])) {
         $idle    = $now - ($_SESSION['last_activity'] ?? $now);
@@ -88,10 +104,30 @@ function auth_session_start(): void
     // Régénération périodique de l'identifiant (anti-fixation)
     if (!isset($_SESSION['regenerated_at'])) {
         $_SESSION['regenerated_at'] = $now;
-    } elseif ($now - $_SESSION['regenerated_at'] > AUTH_REGEN_INTERVAL) {
-        session_regenerate_id(true);
+    } elseif ($now - $_SESSION['regenerated_at'] > AUTH_REGEN_INTERVAL && !isset($_SESSION['destroyed'])) {
+        auth_session_rotate();
         $_SESSION['regenerated_at'] = $now;
     }
+}
+
+/**
+ * Nouvel identifiant de session sans couper les requêtes déjà en route (dépôt de plusieurs fichiers en parallèle,
+ * plusieurs onglets) : l'ancienne session n'est pas effacée, elle est marquée « remplacée » et renvoie vers la
+ * nouvelle pendant AUTH_REGEN_GRACE secondes. Avec session_regenerate_id(true), ces requêtes arrivaient sur une
+ * session vide : déconnexion, ou reconnexion « Se souvenir de moi » avec un nouveau jeton CSRF (« La page a expiré »).
+ */
+function auth_session_rotate(): void
+{
+    $data = $_SESSION;
+    $next = session_create_id();
+    $_SESSION['destroyed']      = time();
+    $_SESSION['new_session_id'] = $next;
+    session_write_close();
+    ini_set('session.use_strict_mode', '0');   // l'identifiant choisi n'existe pas encore en stockage
+    session_id($next);
+    session_start();
+    $_SESSION = $data;
+    unset($_SESSION['destroyed'], $_SESSION['new_session_id']);
 }
 
 /** En-têtes de sécurité propres au Dashboard (pas de cache, pas d'indexation, pas d'iframe). */
