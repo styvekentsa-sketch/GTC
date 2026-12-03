@@ -593,7 +593,9 @@ a.topbar__user:hover .avatar { border-color: var(--blue); }
 .hx-glass:focus-visible { outline: 3px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
 
 /* Recherche globale dans le bandeau */
-.hx-hero .hx-search { max-width: 780px; margin: 1.75rem 0 0; }
+/* Le texte du bandeau est blanc : la recherche (champ et liste) reprend la couleur normale du texte */
+.hx-hero .hx-search { max-width: 780px; margin: 1.75rem 0 0; color: var(--text); }
+.hx-hero .hx-search input[type="search"] { color: var(--anthracite); caret-color: var(--brand-blue); }
 .hx-search .gs-field--hub input[type="search"] {
   height: 58px;
   border: 0;
