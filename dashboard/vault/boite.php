@@ -19,6 +19,7 @@ $partial = ($_GET['partial'] ?? '') === '1';
 $user = vault_guard($partial ? 'json' : false, 'box');   // droit « Consulter la Boîte à documents » (vault/acces.php)
 // Droits du rôle (vault/acces.php) : sans « Déposer et classer », la boîte est en consultation seule
 $canEdit = vault_can('box_edit', $user);
+$canCompress = box_can_compress($user);   // compresser un fichier déjà rangé (la version allégée remplace l'original)
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Frame-Options: DENY');
 header("Content-Security-Policy: frame-ancestors 'none'");
@@ -70,7 +71,7 @@ $folders = [];
 $files = [];
 $total = 0;
 $kindCounts = [];
-$stats = ['n' => 0, 'size' => 0, 'folders' => 0];
+$stats = ['n' => 0, 'size' => 0, 'folders' => 0, 'saved' => 0];
 $importable = [];
 try {
     $pdo = vault_db();
@@ -120,7 +121,7 @@ try {
         'taille' => 'f.taille_fichier DESC, f.id DESC',
     ][$sort];
     $st = $pdo->prepare("SELECT f.uuid, f.folder_id, f.nom, f.nom_original, f.nature, f.date_document, f.tiers, f.note, f.taille_fichier, f.mime_type,
-                                f.created_at, f.uploaded_by, u.name AS uploaded_by_name
+                                f.taille_origine, f.created_at, f.uploaded_by, u.name AS uploaded_by_name
                          FROM box_files f LEFT JOIN users u ON u.id = f.uploaded_by {$fWhere}
                          ORDER BY {$order} LIMIT " . BOX_PER_PAGE . ' OFFSET ' . (($page - 1) * BOX_PER_PAGE));
     $st->execute($fParams);
@@ -149,8 +150,10 @@ try {
         usort($folders, fn ($a, $b) => strnatcasecmp($a['nom'], $b['nom']));
     }
 
-    $s = $pdo->query('SELECT COUNT(*) AS n, COALESCE(SUM(taille_fichier), 0) AS size FROM box_files')->fetch();
-    $stats = ['n' => (int) $s['n'], 'size' => (int) $s['size'], 'folders' => count(box_folders_map())];
+    $s = $pdo->query('SELECT COUNT(*) AS n, COALESCE(SUM(taille_fichier), 0) AS size,
+                             COALESCE(SUM(CASE WHEN taille_origine > taille_fichier THEN taille_origine - taille_fichier ELSE 0 END), 0) AS saved
+                      FROM box_files')->fetch();
+    $stats = ['n' => (int) $s['n'], 'size' => (int) $s['size'], 'folders' => count(box_folders_map()), 'saved' => (int) $s['saved']];
 
     // Dossiers « sur documents » qui peuvent être rangés ici (provisoires, documents commerciaux seulement, sans reçu lié)
     if (!$partial && $canEdit) {
@@ -177,7 +180,8 @@ $canDownload = box_can_download($user);
 function box_stats_text(array $s): string
 {
     return number_format($s['n'], 0, ',', "\u{202F}") . ' document' . ($s['n'] > 1 ? 's' : '') . ' · ' . vault_size($s['size'])
-        . ' · ' . $s['folders'] . ' dossier' . ($s['folders'] > 1 ? 's' : '');
+        . ' · ' . $s['folders'] . ' dossier' . ($s['folders'] > 1 ? 's' : '')
+        . ($s['saved'] > 0 ? ' · ' . vault_size($s['saved']) . ' gagnés par la compression' : '');
 }
 
 /** Icône du type de fichier. */
@@ -281,7 +285,9 @@ function render_box(): string
                 <li class="box-item box-item--file" data-item data-type="file" data-uuid="<?= h($f['uuid']) ?>" data-name="<?= h($f['nom']) ?>"
                     data-nature="<?= h((string) $f['nature']) ?>" data-date="<?= h((string) $f['date_document']) ?>" data-tiers="<?= h((string) $f['tiers']) ?>"
                     data-note="<?= h((string) $f['note']) ?>" data-original="<?= h($f['nom_original']) ?>" data-kind="<?= $f['mime_type'] === 'application/pdf' ? 'pdf' : 'image' ?>"
-                    data-info="<?= h(box_type_label($f['mime_type']) . ' · ' . vault_size((int) $f['taille_fichier'])) ?>"
+                    data-info="<?= h(box_type_label($f['mime_type']) . ' · ' . vault_size((int) $f['taille_fichier'])
+                        . ($f['taille_origine'] ? ' · compressé (' . vault_size((int) $f['taille_origine']) . ' à l\'origine)' : '')) ?>"
+                    data-size="<?= (int) $f['taille_fichier'] ?>"<?= $f['taille_origine'] ? ' data-compressed' : '' ?>
                     data-added="<?= h('Ajouté le ' . $ad . ' par ' . ($f['uploaded_by_name'] ?: '—')) ?>"
                     data-where="<?= h(box_path_label($f['folder_id'] === null ? null : (int) $f['folder_id']) ?: 'Racine de la boîte') ?>"
                     <?= $canDel ? 'data-can-delete' : '' ?><?= $canEdit ? ' draggable="true"' : '' ?>>
@@ -297,7 +303,7 @@ function render_box(): string
                                 <?= $words ? '<span class="box-item__where">' . icon('archive') . h($where ?: 'Racine') . '</span>' : '' ?>
                             </span>
                         </span>
-                        <span class="box-item__col box-item__col--size"><?= h(vault_size((int) $f['taille_fichier'])) ?></span>
+                        <span class="box-item__col box-item__col--size"<?= $f['taille_origine'] ? ' title="Compressé : ' . h(vault_size((int) $f['taille_origine'])) . ' à l\'origine"' : '' ?>><?= h(vault_size((int) $f['taille_fichier'])) ?><?= $f['taille_origine'] ? '<span class="box-zip" aria-label="compressé">' . vault_icon('compress') . '</span>' : '' ?></span>
                         <span class="box-item__col box-item__col--added"><?= h($ad) ?></span>
                     </button>
                     <button type="button" class="icon-btn box-item__more" data-more aria-label="Actions de <?= h($f['nom']) ?>" title="Actions"><?= icon('more') ?></button>
@@ -390,8 +396,22 @@ vault_header($titleOf());
                 <div class="amenu__panel" role="menu" aria-label="Ajouter">
                     <button type="button" class="amenu__item" role="menuitem" data-pick="files"><?= icon('file') ?><span>Des fichiers<small>Reçus, factures… (PDF, JPG, PNG)</small></span></button>
                     <button type="button" class="amenu__item" role="menuitem" data-pick="dir"><?= icon('archive') ?><span>Un dossier entier<small>Ses sous-dossiers sont recréés</small></span></button>
+                    <hr class="amenu__sep">
+                    <!-- Option de dépôt : compression dans le navigateur avant l'envoi (mémorisée sur ce poste) -->
+                    <div class="box-zipopt" data-zipopt>
+                        <label class="box-zipopt__row">
+                            <span class="box-zipopt__text"><?= vault_icon('compress') ?><span>Compresser avant l'envoi<small>Fichiers plus légers, toujours lisibles et imprimables</small></span></span>
+                            <span class="vswitch"><input type="checkbox" data-zip-on><span class="vswitch__track" aria-hidden="true"><span class="vswitch__thumb"></span></span></span>
+                        </label>
+                        <div class="vault-segbtns box-zipopt__levels" role="radiogroup" aria-label="Niveau de compression" data-zip-levels>
+                            <button type="button" role="radio" aria-checked="true" data-zip-level="balanced" title="Qualité d'impression (≈ 150 ppp)">Équilibrée</button>
+                            <button type="button" role="radio" aria-checked="false" data-zip-level="strong" title="Fichiers les plus légers (lecture à l'écran)">Maximale</button>
+                        </div>
+                        <p class="box-zipopt__hint">Photos et PDF scannés seulement. Les PDF contenant du texte restent intacts.</p>
+                    </div>
                 </div>
             </details>
+            <span class="box-zipflag" data-zip-flag hidden title="Les fichiers déposés seront compressés"><?= vault_icon('compress') ?><span data-zip-flag-text>Compression</span></span>
             <?php else: ?>
             <span class="badge badge--muted box-readonly" title="Votre rôle peut consulter la Boîte, mais pas y déposer ni classer"><?= icon('eye') ?> Consultation seule</span>
             <?php endif; ?>
@@ -412,6 +432,9 @@ vault_header($titleOf());
                     <option value="-">À classer (aucune nature)</option>
                 </select>
             </label>
+            <?php if ($canCompress): ?>
+            <button type="button" class="btn btn--ghost btn--sm" data-bulk="compress"><?= vault_icon('compress') ?> Compresser</button>
+            <?php endif; ?>
             <button type="button" class="btn btn--ghost btn--sm box-danger" data-bulk="delete"><?= icon('trash') ?> Supprimer</button>
             <button type="button" class="btn btn--ghost btn--sm" data-bulk="clear">Annuler la sélection</button>
         </span>
@@ -427,6 +450,7 @@ vault_header($titleOf());
             <?= vault_icon('upload') ?>
             <p><strong>Déposez pour ranger dans « <span data-drop-target></span> »</strong></p>
             <p>Fichiers PDF, JPG, PNG — ou dossiers entiers</p>
+            <p class="box-dropzone__zip" data-drop-zip hidden><?= vault_icon('compress') ?> <span></span></p>
         </div>
     </div>
 </section>
@@ -461,6 +485,9 @@ vault_header($titleOf());
     <?php endif; ?>
     <?php if ($canDownload): ?>
         <button type="button" class="amenu__item" role="menuitem" data-act="download" data-only="file"><?= icon('download') ?><span>Télécharger l'original</span></button>
+    <?php endif; ?>
+    <?php if ($canCompress): ?>
+        <button type="button" class="amenu__item" role="menuitem" data-act="compress"><?= vault_icon('compress') ?><span data-compress-label>Compresser</span></button>
     <?php endif; ?>
     <?php if ($canEdit): ?>
     <hr class="amenu__sep">
@@ -573,6 +600,47 @@ vault_header($titleOf());
     </div>
 </dialog>
 
+<?php if ($canCompress): ?>
+<!-- ==================== COMPRESSER DES DOCUMENTS DÉJÀ RANGÉS ==================== -->
+<dialog id="box-zip-dialog" class="vault-dialog vault-dialog--wide box-zipdlg" aria-labelledby="box-zip-title">
+    <div class="vault-dialog__head">
+        <span class="vault-dialog__icon"><?= vault_icon('compress') ?></span>
+        <div>
+            <h2 id="box-zip-title">Compresser pour gagner de la place</h2>
+            <p data-zip-sub></p>
+        </div>
+        <button type="button" class="icon-btn" data-zip-dismiss aria-label="Fermer"><?= vault_icon('x') ?></button>
+    </div>
+    <div data-zip-setup>
+        <fieldset class="box-zipdlg__levels">
+            <legend>Niveau de compression</legend>
+            <label class="box-zipdlg__choice"><input type="radio" name="zip-level" value="balanced" checked>
+                <span><strong>Équilibrée</strong> <span class="badge badge--success">Conseillé</span><small>Qualité d'impression (≈ 150 ppp). En général 2 à 5 fois plus léger.</small></span></label>
+            <label class="box-zipdlg__choice"><input type="radio" name="zip-level" value="strong">
+                <span><strong>Maximale</strong><small>Lecture à l'écran (≈ 110 ppp). Le plus léger, détails fins un peu moins nets.</small></span></label>
+        </fieldset>
+        <div class="alert alert--warning box-zipdlg__warn">
+            <?= icon('alert') ?>
+            <p><strong>L'original est remplacé par la version compressée : c'est irréversible.</strong>
+                Seuls les photos et les PDF scannés sont allégés ; un PDF contenant du texte, ou un fichier qui ne gagnerait pas au moins 10 %, reste tel quel.</p>
+        </div>
+    </div>
+    <div class="box-zipdlg__run" data-zip-run hidden>
+        <div class="box-tray__bar"><span data-zip-bar></span></div>
+        <p class="box-zipdlg__status" data-zip-status aria-live="polite"></p>
+        <ul class="box-zipdlg__list" data-zip-list></ul>
+    </div>
+    <p class="alert alert--error" role="alert" data-form-error hidden></p>
+    <div class="vault-dialog__actions">
+        <span class="box-summary" data-zip-total></span>
+        <span class="vault-dialog__end">
+            <button type="button" class="btn btn--ghost btn--sm" data-zip-cancel>Annuler</button>
+            <button type="button" class="btn btn--primary btn--sm" data-zip-start><?= vault_icon('compress') ?> Compresser</button>
+        </span>
+    </div>
+</dialog>
+<?php endif; ?>
+
 <?php if ($importable): ?>
 <!-- ==================== RANGER DES DOSSIERS « SUR DOCUMENTS » ==================== -->
 <dialog id="box-import-dialog" class="vault-dialog vault-dialog--wide" aria-labelledby="box-import-title">
@@ -628,6 +696,7 @@ vault_header($titleOf());
 <div class="visually-hidden" role="status" aria-live="polite" data-announce></div>
 
 <script src="vault/assets/pdfjs/pdf.min.js"></script>
+<?php if ($canEdit): ?><script src="vault/assets/box-compress.js?v=<?= (int) @filemtime(__DIR__ . '/assets/box-compress.js') ?>"></script><?php endif; ?>
 <script>
 (function () {
   'use strict';
@@ -637,6 +706,8 @@ vault_header($titleOf());
   var KINDS = <?= json_encode(BOX_KINDS, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
   var API = 'vault/boite-api.php';
   var CAN_EDIT = <?= $canEdit ? 'true' : 'false' ?>;   // droit « Déposer et classer » (vault/acces.php)
+  var CAN_COMPRESS = <?= $canCompress ? 'true' : 'false' ?>;   // droit « Compresser les documents rangés »
+  var UPLOAD_CAP = 150 * 1048576;   // avec la compression : un fichier plus lourd que la limite peut passer une fois allégé
   var box = document.getElementById('box');
   var content = document.getElementById('box-content');
   var searchForm = document.getElementById('box-search');
@@ -801,6 +872,7 @@ vault_header($titleOf());
     if (act === 'clear') clearSelection();
     else if (act === 'move') moveDialog(sel);
     else if (act === 'delete') removeFiles(sel);
+    else if (act === 'compress') zipDialog(sel);
   });
   selbar.querySelector('[data-bulk-kind]').addEventListener('change', function (e) {
     var v = e.target.value; if (!v) return;
@@ -821,6 +893,8 @@ vault_header($titleOf());
     var editLabel = menu.querySelector('[data-edit-label]');
     if (editLabel) editLabel.textContent = isFile ? 'Détails et classement' : 'Renommer';
     menu.querySelectorAll('[data-only="file"]').forEach(function (el) { el.hidden = !isFile; });
+    var zipLabel = menu.querySelector('[data-compress-label]');
+    if (zipLabel) zipLabel.textContent = isFile ? (li.hasAttribute('data-compressed') ? 'Compresser davantage' : 'Compresser') : 'Compresser le contenu';
     var del = menu.querySelector('[data-act="delete"]');
     if (del) {
       del.hidden = isFile && !li.hasAttribute('data-can-delete');
@@ -851,6 +925,7 @@ vault_header($titleOf());
       case 'edit': if (isFile) fileDialog(li); else folderDialog({ uuid: li.getAttribute('data-uuid'), name: li.getAttribute('data-name'), note: li.getAttribute('data-note') }); break;
       case 'move': moveDialog(li.classList.contains('is-selected') ? selected() : [li]); break;
       case 'download': download(li.getAttribute('data-uuid')); break;
+      case 'compress': zipDialog(li.classList.contains('is-selected') ? selected() : [li]); break;
       case 'delete': if (isFile) removeFiles(li.classList.contains('is-selected') ? selected() : [li]); else deleteFolder(li.getAttribute('data-uuid'), li.getAttribute('data-name')); break;
     }
   });
@@ -884,7 +959,8 @@ vault_header($titleOf());
 
   // ---------- Fenêtres ----------
   document.querySelectorAll('dialog').forEach(function (dlg) {
-    dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.closest('[data-dialog-close]')) dlg.close(); });
+    dlg.addEventListener('click', function (e) { if (!dlg.hasAttribute('data-busy') && (e.target === dlg || e.target.closest('[data-dialog-close]'))) dlg.close(); });
+    dlg.addEventListener('cancel', function (e) { if (dlg.hasAttribute('data-busy')) e.preventDefault(); });   // Échap pendant un traitement
   });
   function formError(dlg, msg) { var p = dlg.querySelector('[data-form-error]'); p.textContent = msg || ''; p.hidden = !msg; }
 
@@ -1110,9 +1186,10 @@ vault_header($titleOf());
     list = list.filter(function (x) { return !/^\./.test(x.file.name) && !/^(thumbs\.db|desktop\.ini)$/i.test(x.file.name); });   // fichiers système
     if (!list.length) return;
     if (!batch || batch.done) {
-      batch = { total: 0, ok: 0, dup: 0, err: 0, bytes: 0, folder: folder, folderName: folderName, done: false };
+      batch = { total: 0, ok: 0, dup: 0, err: 0, bytes: 0, saved: 0, folder: folder, folderName: folderName, done: false };
       trayList.innerHTML = '';
     }
+    var zipAt = zipLevel();   // option choisie au moment du dépôt (un changement ensuite ne touche pas ce lot)
     tray.hidden = false; tray.classList.remove('is-collapsed');
     list.forEach(function (x) {
       var row = document.createElement('li');
@@ -1120,10 +1197,11 @@ vault_header($titleOf());
       row.innerHTML = '<span class="box-tray__name"></span><span class="box-tray__state">En attente</span><span class="box-tray__progress"><span></span></span>';
       row.querySelector('.box-tray__name').textContent = (x.dirs.length ? x.dirs.join(' › ') + ' › ' : '') + x.file.name;
       trayList.appendChild(row);
-      var job = { file: x.file, dirs: x.dirs, folder: folder, row: row, force: false };
+      var job = { file: x.file, dirs: x.dirs, folder: folder, row: row, force: false, zip: zipAt, prepared: null };
       batch.total++;
       if (!OK_TYPES.test(x.file.name)) { finish(job, 'err', 'Format refusé (PDF, JPG ou PNG)'); return; }
-      if (x.file.size > MAX) { finish(job, 'err', 'Trop lourd (' + size(x.file.size) + ', 20 Mo au maximum)'); return; }
+      // Trop lourd : refusé, sauf si la compression peut le ramener sous la limite (vérifié après compression)
+      if (x.file.size > (zipAt ? UPLOAD_CAP : MAX)) { finish(job, 'err', 'Trop lourd (' + size(x.file.size) + ', ' + size(MAX) + ' au maximum)'); return; }
       if (!x.file.size) { finish(job, 'err', 'Fichier vide'); return; }
       queue.push(job);
     });
@@ -1147,16 +1225,38 @@ vault_header($titleOf());
     });
     return dirCache[key];
   }
+  /** Fichier à envoyer : compressé dans le navigateur si l'option était active (une seule fois, gardé pour « Réessayer »). */
+  function prepare(job) {
+    if (job.prepared) return Promise.resolve(job.prepared);
+    if (!job.zip || !window.BoxCompress) return Promise.resolve(job.prepared = { file: job.file });
+    setState(job, 'Compression…', 'live');
+    return BoxCompress.compress(job.file, job.zip).then(function (r) {
+      if (r.skipped) return (job.prepared = { file: job.file, note: BoxCompress.REASONS[r.reason] });
+      return BoxCompress.sha256(job.file).then(function (sha) {
+        return (job.prepared = { file: r.file, before: r.before, after: r.after, sha: sha });
+      });
+    });
+  }
   function run(job, retried) {
-    setState(job, 'Envoi…', 'live');
+    var prep = null;
     ensureDir(job.folder, job.dirs).then(function (folder) {
+      return prepare(job).then(function (p) { prep = p; return folder; });
+    }).then(function (folder) {
+      if (prep.file.size > MAX) {
+        throw new Error('Trop lourd (' + size(prep.file.size) + (prep.before ? ' une fois compressé' : '') + ', ' + size(MAX) + ' au maximum)');
+      }
+      setState(job, 'Envoi…', 'live');
       return new Promise(function (resolve) {
         var fd = new FormData();
         fd.append('csrf_token', CSRF); fd.append('op', 'upload'); fd.append('folder', folder);
         if (job.force) fd.append('force', '1');
-        var safe = job.file.name.replace(UNSAFE, '_');
+        var safe = prep.file.name.replace(UNSAFE, '_');
         fd.append('display', job.file.name.replace(/[;=]+/g, ' '));   // nom affiché : apostrophes gardées (champ texte accepté par le pare-feu)
-        fd.append('file', job.file, safe);
+        if (prep.before) {
+          fd.append('compressed', '1'); fd.append('original_size', String(prep.before));
+          if (prep.sha) fd.append('original_sha256', prep.sha);
+        }
+        fd.append('file', prep.file, safe);
         var xhr = new XMLHttpRequest();
         xhr.open('POST', API);
         xhr.setRequestHeader('Accept', 'application/json');
@@ -1165,7 +1265,13 @@ vault_header($titleOf());
           var d; try { d = JSON.parse(xhr.responseText); } catch (err) { d = { ok: false, message: xhr.status === 403 ? 'Refusé par le serveur (403)' : 'Erreur du serveur (' + xhr.status + ')' }; }
           if (xhr.status === 401) { d = { ok: false, message: 'Session expirée : reconnectez-vous' }; }
           if (!retried && refreshToken(d)) { resolve(true); return; }   // nouveau jeton : même fichier renvoyé
-          if (d.ok) { batch.bytes += job.file.size; finish(job, 'ok', 'Rangé'); }
+          if (d.ok) {
+            batch.bytes += prep.file.size;
+            if (prep.before) {
+              batch.saved += prep.before - prep.after;
+              finish(job, 'ok', 'Rangé · ' + size(prep.before) + ' → ' + size(prep.after) + ' (−' + Math.round((1 - prep.after / prep.before) * 100) + ' %)');
+            } else finish(job, 'ok', prep.note ? 'Rangé · ' + prep.note : 'Rangé');
+          }
           else if (d.duplicate) finish(job, 'dup', d.message);
           else finish(job, 'err', d.message || 'Échec');
           resolve();
@@ -1176,7 +1282,7 @@ vault_header($titleOf());
     }).then(function (again) {
       if (again) { run(job, true); return; }   // la place dans la file reste prise par ce fichier
       running--; trayStatus(); pump();
-    }, function (e) { finish(job, 'err', e.message || 'Dossier impossible à créer'); running--; trayStatus(); pump(); });
+    }, function (e) { finish(job, 'err', e.message || 'Échec de l\'envoi'); running--; trayStatus(); pump(); });
   }
   function setState(job, text, tone) {
     var s = job.row.querySelector('.box-tray__state');
@@ -1190,7 +1296,8 @@ vault_header($titleOf());
       var again = document.createElement('button');
       again.type = 'button'; again.className = 'vault-link-btn';
       again.textContent = result === 'dup' ? 'Ajouter quand même' : 'Réessayer';
-      if (result === 'err' && (!OK_TYPES.test(job.file.name) || job.file.size > MAX || !job.file.size)) again = null;
+      var sent = job.prepared ? job.prepared.file.size : (job.zip ? 0 : job.file.size);   // taille réellement envoyée (après compression)
+      if (result === 'err' && (!OK_TYPES.test(job.file.name) || sent > MAX || job.file.size > UPLOAD_CAP || !job.file.size)) again = null;
       if (again) {
         again.addEventListener('click', function () {
           again.remove(); batch[result]--;
@@ -1206,7 +1313,8 @@ vault_header($titleOf());
     var b = batch, handled = b.ok + b.dup + b.err;
     var busy = handled < b.total;
     tray.querySelector('[data-tray-title]').textContent = busy ? 'Dépôt en cours… ' + handled + ' / ' + b.total : 'Dépôt terminé';
-    tray.querySelector('[data-tray-sub]').textContent = [b.ok ? b.ok + ' rangé' + (b.ok > 1 ? 's' : '') : '', b.dup ? b.dup + ' déjà dans la boîte' : '', b.err ? b.err + ' en erreur' : '']
+    tray.querySelector('[data-tray-sub]').textContent = [b.ok ? b.ok + ' rangé' + (b.ok > 1 ? 's' : '') : '', b.dup ? b.dup + ' déjà dans la boîte' : '', b.err ? b.err + ' en erreur' : '',
+      b.saved ? size(b.saved) + ' gagnés' : '']
       .filter(Boolean).join(' · ') + ' — dans « ' + b.folderName + ' »';
     tray.querySelector('[data-tray-bar]').style.width = (b.total ? Math.round(handled / b.total * 100) : 0) + '%';
     tray.querySelector('[data-tray-close]').hidden = busy;
@@ -1230,6 +1338,159 @@ vault_header($titleOf());
     this.setAttribute('aria-expanded', String(!c)); this.setAttribute('aria-label', c ? 'Afficher le détail' : 'Réduire');
   });
   window.addEventListener('beforeunload', function (e) { if (running || queue.length) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- Option de dépôt : compression avant l'envoi (mémorisée sur ce poste) ----------
+  var zipOn = false, zipLvl = 'balanced';
+  try { zipOn = localStorage.getItem('gtc-box-zip') === '1'; zipLvl = localStorage.getItem('gtc-box-zip-level') === 'strong' ? 'strong' : 'balanced'; } catch (e) { /* stockage indisponible */ }
+  /** Niveau à appliquer au prochain dépôt ('' : sans compression). */
+  function zipLevel() { return zipOn && window.BoxCompress ? zipLvl : ''; }
+  var zipOpt = document.querySelector('[data-zipopt]'), zipFlag = document.querySelector('[data-zip-flag]');
+  function syncZip() {
+    if (!zipOpt) return;
+    zipOpt.querySelector('[data-zip-on]').checked = zipOn;
+    zipOpt.classList.toggle('is-on', zipOn);
+    zipOpt.querySelectorAll('[data-zip-level]').forEach(function (b) {
+      b.setAttribute('aria-checked', String(b.getAttribute('data-zip-level') === zipLvl));
+      b.disabled = !zipOn;
+    });
+    var label = 'Compression ' + (zipLvl === 'strong' ? 'maximale' : 'équilibrée');
+    zipFlag.hidden = !zipLevel();
+    zipFlag.querySelector('[data-zip-flag-text]').textContent = label;
+    var dz = document.querySelector('[data-drop-zip]');
+    dz.hidden = !zipLevel(); dz.querySelector('span').textContent = label + ' avant l\'envoi';
+  }
+  function saveZip() {
+    try { localStorage.setItem('gtc-box-zip', zipOn ? '1' : '0'); localStorage.setItem('gtc-box-zip-level', zipLvl); } catch (e) { /* stockage indisponible */ }
+    syncZip();
+  }
+  if (zipOpt) {
+    if (!window.BoxCompress) zipOpt.hidden = true;   // script de compression indisponible : option masquée
+    zipOpt.querySelector('[data-zip-on]').addEventListener('change', function (e) { zipOn = e.target.checked; saveZip(); announce(zipOn ? 'Compression activée pour les prochains dépôts.' : 'Compression désactivée.'); });
+    zipOpt.querySelectorAll('[data-zip-level]').forEach(function (b) {
+      b.addEventListener('click', function () { zipLvl = b.getAttribute('data-zip-level'); saveZip(); });
+    });
+    zipFlag.addEventListener('click', function () { if (addMenu) { addMenu.open = true; zipOpt.querySelector('[data-zip-on]').focus(); } });
+    syncZip();
+  }
+
+  // ---------- Compresser des documents déjà rangés (la version allégée remplace l'original) ----------
+  var zipDlg = document.getElementById('box-zip-dialog');
+  var ZIP_EXT = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' };
+  var ZIP_KEPT = { text: 'PDF avec texte : gardé tel quel', gain: 'Déjà léger : gardé tel quel', pages: 'Trop de pages : gardé tel quel', type: 'Format non compressible', error: 'Illisible ici : gardé tel quel' };
+  var zipJob = null;
+  function zipDialog(list) {
+    if (!zipDlg || !window.BoxCompress) return;
+    var files = [], seen = {};
+    function add(f) { if (!seen[f.uuid]) { seen[f.uuid] = 1; files.push(f); } }
+    list.filter(function (li) { return li.getAttribute('data-type') === 'file'; }).forEach(function (li) {
+      add({ uuid: li.getAttribute('data-uuid'), nom: li.getAttribute('data-name'), size: +li.getAttribute('data-size') || 0 });
+    });
+    var folders = list.filter(function (li) { return li.getAttribute('data-type') === 'folder'; });
+    zipJob = { files: [], running: false, cancel: false, done: 0, kept: 0, failed: 0, saved: 0, changed: false };
+    formError(zipDlg, '');
+    zipDlg.querySelector('[data-zip-setup]').hidden = false;
+    zipDlg.querySelector('[data-zip-run]').hidden = true;
+    zipDlg.querySelector('[data-zip-total]').textContent = '';
+    var start = zipDlg.querySelector('[data-zip-start]'), cancel = zipDlg.querySelector('[data-zip-cancel]');
+    start.hidden = false; start.disabled = true; cancel.textContent = 'Annuler';
+    var sub = zipDlg.querySelector('[data-zip-sub]');
+    sub.textContent = folders.length ? 'Recherche des fichiers…' : '';
+    zipDlg.showModal();
+    Promise.all(folders.map(function (li) {
+      return fetch(API + '?op=compress_list&folder=' + encodeURIComponent(li.getAttribute('data-uuid')), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(readJson).then(function (d) {
+          if (!d.ok) throw new Error(d.message);
+          d.files.forEach(function (f) { add({ uuid: f.uuid, nom: f.nom, size: f.size }); });
+        });
+    })).then(function () {
+      zipJob.files = files;
+      var total = files.reduce(function (s, f) { return s + f.size; }, 0);
+      if (!files.length) { sub.textContent = 'Aucun fichier'; formError(zipDlg, 'Il n\'y a aucun fichier à compresser dans cette sélection.'); return; }
+      sub.textContent = files.length === 1 ? '« ' + files[0].nom + ' » · ' + size(total) : files.length + ' fichiers · ' + size(total) + ' au total';
+      start.disabled = false; start.focus();
+    }, function (e) { formError(zipDlg, e.message || 'La liste des fichiers n\'a pas pu être chargée.'); });
+  }
+  if (zipDlg) {
+    var zipStart = zipDlg.querySelector('[data-zip-start]'), zipCancel = zipDlg.querySelector('[data-zip-cancel]');
+    function zipRow(f) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="box-zipdlg__name"></span><span class="box-zipdlg__state">En attente</span>';
+      li.querySelector('.box-zipdlg__name').textContent = f.nom;
+      return li;
+    }
+    function zipState(f, text, tone) { var s = f.row.querySelector('.box-zipdlg__state'); s.textContent = text; f.row.setAttribute('data-tone', tone); }
+    function zipProgress() {
+      var j = zipJob, handled = j.done + j.kept + j.failed, n = j.files.length;
+      zipDlg.querySelector('[data-zip-bar]').style.width = (n ? Math.round(handled / n * 100) : 0) + '%';
+      zipDlg.querySelector('[data-zip-status]').textContent = (j.running ? 'Compression… ' + handled + ' / ' + n : (j.cancel ? 'Arrêtée' : 'Terminée'))
+        + (j.saved ? ' · ' + size(j.saved) + ' gagnés' : '');
+      zipDlg.querySelector('[data-zip-total]').textContent = [j.done ? j.done + ' compressé' + (j.done > 1 ? 's' : '') : '', j.kept ? j.kept + ' gardé' + (j.kept > 1 ? 's' : '') + ' tel' + (j.kept > 1 ? 's' : '') + ' quel' + (j.kept > 1 ? 's' : '') : '',
+        j.failed ? j.failed + ' en erreur' : ''].filter(Boolean).join(' · ');
+    }
+    /** Un fichier : lecture de l'original, compression ici, remplacement sur le serveur s'il y a un gain. */
+    function zipOne(f, level) {
+      zipState(f, 'Lecture…', 'live');
+      return fetch(API + '?op=source&id=' + encodeURIComponent(f.uuid), { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) {
+          if (r.status === 401) { location.href = 'login.php?next=' + encodeURIComponent('vault/boite.php'); throw new Error('401'); }
+          if (!r.ok) return r.text().then(function (t) { throw new Error(t && t.length < 200 ? t : 'Lecture impossible (' + r.status + ')'); });
+          return r.blob();
+        })
+        .then(function (blob) {
+          var mime = (blob.type || '').split(';')[0];
+          var source = new File([blob], 'document' + (ZIP_EXT[mime] || ''), { type: mime });
+          zipState(f, 'Compression…', 'live');
+          return Promise.all([BoxCompress.sha256(source), BoxCompress.compress(source, level)]).then(function (res) {
+            var sha = res[0], r = res[1];
+            if (r.skipped) { zipJob.kept++; zipState(f, ZIP_KEPT[r.reason] || 'Gardé tel quel', 'dup'); return; }
+            if (!sha) throw new Error('Connexion non sécurisée : compression impossible (HTTPS requis).');
+            zipState(f, 'Enregistrement…', 'live');
+            return api('replace', { id: f.uuid, expected_sha256: sha, file: r.file }).then(function (d) {
+              if (!d.ok) throw new Error(d.message || 'Échec');
+              zipJob.done++; zipJob.saved += d.before - d.after; zipJob.changed = true;
+              zipState(f, size(d.before) + ' → ' + size(d.after) + ' (−' + Math.round((1 - d.after / d.before) * 100) + ' %)', 'ok');
+            });
+          });
+        })
+        .catch(function (e) { if (e.message === '401') throw e; zipJob.failed++; zipState(f, e.message || 'Échec', 'err'); });
+    }
+    zipStart.addEventListener('click', function () {
+      var j = zipJob; if (!j || !j.files.length || j.running) return;
+      var level = (zipDlg.querySelector('input[name="zip-level"]:checked') || {}).value || 'balanced';
+      j.running = true; j.cancel = false;
+      zipDlg.setAttribute('data-busy', '');
+      zipDlg.querySelector('[data-zip-setup]').hidden = true;
+      zipDlg.querySelector('[data-zip-run]').hidden = false;
+      zipStart.hidden = true; zipCancel.textContent = 'Arrêter';
+      var list = zipDlg.querySelector('[data-zip-list]'); list.innerHTML = '';
+      j.files.forEach(function (f) { f.row = zipRow(f); list.appendChild(f.row); });
+      zipProgress();
+      var i = 0;
+      (function next() {
+        if (j.cancel || i >= j.files.length) return finishZip();
+        var f = j.files[i++];
+        f.row.scrollIntoView({ block: 'nearest' });
+        zipOne(f, level).then(function () { zipProgress(); next(); }, function () { /* 401 : redirection en cours */ });
+      })();
+    });
+    function finishZip() {
+      var j = zipJob;
+      j.running = false;
+      zipDlg.removeAttribute('data-busy');
+      zipCancel.disabled = false; zipCancel.textContent = 'Fermer';
+      zipProgress();
+      if (j.done) api('compress_done', { count: j.done, saved: j.saved });
+      announce(j.done ? j.done + ' document(s) compressé(s), ' + size(j.saved) + ' gagnés.' : 'Aucun document n\'a été compressé.');
+    }
+    zipCancel.addEventListener('click', function () {
+      if (zipJob && zipJob.running) { zipJob.cancel = true; zipCancel.disabled = true; zipCancel.textContent = 'Arrêt après ce fichier…'; return; }
+      zipCancel.disabled = false;
+      zipDlg.close();
+    });
+    zipDlg.querySelector('[data-zip-dismiss]').addEventListener('click', function () { if (!zipJob || !zipJob.running) zipDlg.close(); });
+    zipDlg.addEventListener('close', function () { zipCancel.disabled = false; if (zipJob && zipJob.changed) refresh(); });
+  }
+  window.addEventListener('beforeunload', function (e) { if (zipJob && zipJob.running) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---------- Dossiers « sur documents » rangés dans la boîte ----------
   var impDlg = document.getElementById('box-import-dialog');

@@ -30,6 +30,7 @@ const VAULT_PERMS = [
     'box'          => ['group' => 'box',  'label' => 'Consulter la Boîte à documents',   'hint' => 'Parcourir et prévisualiser les anciens reçus, factures et documents rangés.', 'needs' => 'access'],
     'box_edit'     => ['group' => 'box',  'label' => 'Déposer et classer',               'hint' => 'Ajouter des fichiers, créer des dossiers, renommer, déplacer. Supprimer ses propres dépôts pendant 24 h.', 'needs' => 'box'],
     'box_download' => ['group' => 'box',  'label' => 'Télécharger les originaux',        'hint' => 'Récupérer le fichier d\'origine, sans filigrane. Chaque téléchargement est enregistré.', 'needs' => 'box', 'danger' => true],
+    'box_compress' => ['group' => 'box',  'label' => 'Compresser les documents rangés',  'hint' => 'Alléger les fichiers déjà dans la Boîte : la version compressée remplace l\'original (irréversible). Chaque compression est enregistrée.', 'needs' => 'box_edit', 'danger' => true],
     'cashdesk'     => ['group' => 'cash', 'label' => 'Enregistrer un client depuis la caisse', 'hint' => 'Créer le dossier d\'un client pendant la saisie d\'un reçu ou d\'une facture, sans accès aux autres dossiers.', 'needs' => null],
 ];
 

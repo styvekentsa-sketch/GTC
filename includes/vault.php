@@ -560,6 +560,7 @@ function vault_icon(string $name): string
         'chev-r'  => '<path d="m9 18 6-6-6-6"/>',
         'x'       => '<path d="M18 6 6 18M6 6l12 12"/>',
         'ok'      => '<path d="m5 12 5 5 9-10"/>',
+        'compress'=> '<path d="M12 3v6m0 0-3-3m3 3 3-3M12 21v-6m0 0-3 3m3-3 3 3M4 12h16"/>',
     ];
     if (isset($own[$name])) {
         return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $own[$name] . '</svg>';

@@ -36,11 +36,14 @@ const ACTIVITY_MAIL_VAULT = [
     'box_download'        => ['Téléchargement d\'un document de la Boîte', 'warning'],
     'box_delete'          => ['Suppression dans la Boîte à documents', 'danger'],
     'box_move'            => ['Classement dans la Boîte à documents', 'info'],
+    'box_compress'        => ['Compression de documents de la Boîte', 'warning'],
     'client_to_box'       => ['Dossier rangé dans la Boîte à documents', 'info'],
 ];
 const ACTIVITY_MAIL_SKIP = ['dashboard:login', 'vault:document_view', 'vault:capture_open', 'vault:capture_consumed',
     // Boîte à documents : un fichier déposé (le lot entier est signalé par box_upload), aperçu, rangement courant
-    'vault:box_file_add', 'vault:box_view', 'vault:box_edit', 'vault:box_folder'];
+    'vault:box_file_add', 'vault:box_view', 'vault:box_edit', 'vault:box_folder',
+    // Compression : chaque fichier est au journal de sécurité, le lot entier est signalé par box_compress
+    'vault:box_compress_file', 'vault:box_compress_read'];
 
 /** Couleurs des badges (fond, texte). */
 const ACTIVITY_MAIL_TONES = [

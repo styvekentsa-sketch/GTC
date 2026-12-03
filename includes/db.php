@@ -321,6 +321,12 @@ function db_ensure_schema(PDO $pdo): void
     if (!db_table_exists($pdo, 'box_files')) {
         // GTC-Vault : Boîte à documents (anciens reçus, factures… rangés sans dossier client, dashboard/vault/boite.php)
         db_install_box($pdo);
+    } elseif (!db_column_exists($pdo, 'box_files', 'taille_origine')) {
+        // Boîte à documents : fichiers compressés (taille et empreinte du fichier d'origine : place gagnée, doublons)
+        $ascii = DB_DRIVER === 'mysql' ? ' CHARACTER SET ascii COLLATE ascii_bin' : '';
+        $pdo->exec('ALTER TABLE box_files ADD COLUMN taille_origine INTEGER NULL');
+        $pdo->exec("ALTER TABLE box_files ADD COLUMN sha256_origine CHAR(64){$ascii} NULL");
+        $pdo->exec('CREATE INDEX idx_box_files_sha_orig ON box_files (sha256_origine)');
     }
     if (!db_table_exists($pdo, 'sdrive_documents')) {
         // Connexion temps réel avec S-Drive : file d'envoi, webhooks reçus, documents déposés (includes/sdrive.php)
@@ -1187,10 +1193,13 @@ function db_install_box(PDO $pdo): void
         taille_fichier INTEGER NOT NULL,
         mime_type VARCHAR(50) NOT NULL,
         sha256 CHAR(64){$ascii} NULL,
+        taille_origine INTEGER NULL,
+        sha256_origine CHAR(64){$ascii} NULL,
         created_at {$dt} NOT NULL,
         updated_at {$dt} NOT NULL,
         uploaded_by {$fk} NOT NULL
     ){$suffix}");
+    $pdo->exec('CREATE INDEX idx_box_files_sha_orig ON box_files (sha256_origine)');
     $pdo->exec('CREATE UNIQUE INDEX idx_box_files_uuid ON box_files (uuid)');
     $pdo->exec('CREATE UNIQUE INDEX idx_box_files_chemin ON box_files (chemin_fichier)');
     $pdo->exec('CREATE INDEX idx_box_files_folder ON box_files (folder_id, created_at)');

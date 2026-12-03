@@ -4,7 +4,11 @@
  *
  *   POST (jeton CSRF : champ csrf_token) — op=
  *     upload        un fichier (champ « file ») dans un dossier (folder = uuid, vide = racine) ; nature et date devinées
- *                   d'après le nom ; même contenu déjà dans la boîte : signalé (duplicate), sauf force=1
+ *                   d'après le nom ; même contenu déjà dans la boîte : signalé (duplicate), sauf force=1 ;
+ *                   compressed=1 (+ original_size, original_sha256) : fichier allégé dans le navigateur avant l'envoi
+ *     replace       compression d'un fichier rangé (id, file, expected_sha256 = empreinte de l'original lu) : la version
+ *                   allégée remplace l'original si elle est plus légère (droit « box_compress »)
+ *     compress_done fin d'une compression de plusieurs fichiers : une seule ligne de journal
  *     upload_done   fin d'un lot : une seule ligne de journal (et un seul e-mail d'activité) pour tout le lot
  *     mkdir         nouveau dossier (parent, name) ; reuse=1 : le dossier du même nom est repris (dépôt d'un dossier entier)
  *     folder_save   renommer un dossier / modifier sa note (id, name, note)
@@ -18,6 +22,8 @@
  *     view          lien signé de l'aperçu filigrané (viewer.php, 10 minutes)
  *     download      original (administration, conformité), journalisé
  *     folders       arborescence (choix de la destination d'un déplacement)
+ *     source        original lu pour être compressé dans le navigateur (droit « box_compress »), journalisé
+ *     compress_list fichiers d'un dossier et de ses sous-dossiers (folder = uuid), pour les compresser
  */
 declare(strict_types=1);
 
@@ -44,6 +50,21 @@ function box_json(array $data, int $status = 200): never
 function box_error(string $message, int $status = 400): never
 {
     box_json(['ok' => false, 'message' => $message], $status);
+}
+
+/** Chemin absolu du fichier rangé, toujours à l'intérieur du stockage ; null s'il est absent. */
+function box_file_path(array $file): ?string
+{
+    $base = realpath(KYC_STORAGE_DIR);
+    $path = realpath(KYC_STORAGE_DIR . '/' . $file['chemin_fichier']);
+    return $base !== false && $path !== false && str_starts_with($path, $base . DIRECTORY_SEPARATOR) && is_file($path) ? $path : null;
+}
+
+/** Empreinte SHA-256 envoyée par le navigateur (champ $key), ou null. */
+function box_posted_sha(string $key): ?string
+{
+    $v = strtolower(trim((string) ($_POST[$key] ?? '')));
+    return preg_match('/^[0-9a-f]{64}$/', $v) ? $v : null;
 }
 
 /** Dossier désigné par un uuid ('' = racine → null) ; uuid inconnu : erreur. */
@@ -104,6 +125,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
             readfile($path);
             exit;
 
+        case 'source':
+            // Original lu par le navigateur pour le compresser (droit « Compresser les documents rangés »)
+            $file = box_file_by_uuid((string) ($_GET['id'] ?? ''));
+            if (!$file) {
+                vault_fail('plain', 404, 'not_found', 'Ce fichier n\'existe plus.');
+            }
+            if (!box_can_compress($user)) {
+                vault_audit('access_denied', null, null, 'Compression refusée (rôle « ' . ($user['role'] ?? '?') . ' ») : « ' . $file['nom'] . ' » (Boîte à documents)');
+                vault_fail('plain', 403, 'forbidden', 'La compression des documents rangés n\'est pas autorisée pour votre rôle.');
+            }
+            $path = box_file_path($file) ?? vault_fail('plain', 404, 'not_found', 'Fichier introuvable sur le serveur.');
+            vault_audit('box_compress_read', null, null, $user['name'] . ' a ouvert l\'original de « ' . $file['nom'] . ' » pour le compresser (Boîte à documents, fichier #' . $file['id'] . ')');
+            header('Content-Type: ' . $file['mime_type']);
+            header('Content-Disposition: attachment; filename="document"');
+            header('Content-Length: ' . filesize($path));
+            header('Content-Security-Policy: default-src \'none\'; sandbox');
+            readfile($path);
+            exit;
+
+        case 'compress_list':
+            // Fichiers d'un dossier et de ses sous-dossiers (compression d'un dossier entier)
+            if (!box_can_compress($user)) {
+                box_error('La compression des documents rangés n\'est pas autorisée pour votre rôle.', 403);
+            }
+            $folder = box_target((string) ($_GET['folder'] ?? '')) ?? box_error('Choisissez un dossier.', 422);
+            $list = array_map(fn ($r) => ['uuid' => $r['uuid'], 'nom' => $r['nom'], 'size' => (int) $r['taille_fichier'], 'mime' => $r['mime_type']],
+                box_subtree_files((int) $folder['id']));
+            box_json(['ok' => true, 'files' => $list]);
+
         case 'folders':
             $tree = [];
             foreach (box_folders_map() as $f) {
@@ -144,8 +194,16 @@ switch ($op) {
             box_error($check, 422);
         }
         $hash = hash_file('sha256', $f['tmp_name']) ?: null;
+        // Fichier compressé dans le navigateur avant l'envoi : taille et empreinte de l'original (place gagnée, doublons)
+        $origine = null;
+        if (($_POST['compressed'] ?? '') === '1') {
+            $sizeOrig = (int) ($_POST['original_size'] ?? 0);
+            if ($sizeOrig > (int) $f['size'] && $sizeOrig <= 1024 * 1048576) {
+                $origine = [$sizeOrig, box_posted_sha('original_sha256')];
+            }
+        }
         if ($hash && ($_POST['force'] ?? '') !== '1') {
-            $dup = db_one('SELECT uuid, nom, folder_id FROM box_files WHERE sha256 = ? LIMIT 1', [$hash]);
+            $dup = box_find_duplicate([$hash, $origine[1] ?? null]);
             if ($dup) {
                 box_json(['ok' => false, 'duplicate' => true, 'message' => 'Déjà dans la boîte : « ' . $dup['nom'] . ' »'
                     . ($dup['folder_id'] ? ' (dossier ' . box_path_label((int) $dup['folder_id']) . ')' : ' (racine)') . '.']);
@@ -160,6 +218,8 @@ switch ($op) {
             'date_document' => box_guess_date($base),
             'tiers'         => null,
             'note'          => null,
+            'origine'       => $origine,
+            'nom_original'  => $origine ? basename(str_replace('\\', '/', $display !== '' ? $display : (string) $f['name'])) : null,
         ];
         try {
             [$row] = box_store_file($pdo, $f + ['ext' => $check[0], 'mime' => $check[1]], $folder ? (int) $folder['id'] : null, $meta, $uid, (string) $hash);
@@ -168,8 +228,71 @@ switch ($op) {
             box_error('Le fichier n\'a pas pu être enregistré. Réessayez.', 500);
         }
         vault_audit('box_file_add', null, null, $user['name'] . ' a rangé « ' . $row['nom'] . ' » dans la Boîte à documents'
-            . ($folder ? ' (' . box_path_label((int) $folder['id']) . ')' : '') . ' — fichier #' . $row['id']);
+            . ($folder ? ' (' . box_path_label((int) $folder['id']) . ')' : '') . ' — fichier #' . $row['id']
+            . ($origine ? ', compressé : ' . vault_size($origine[0]) . ' → ' . vault_size((int) $f['size']) : ''));
         box_json(['ok' => true, 'file' => ['uuid' => $row['uuid'], 'nom' => $row['nom'], 'nature' => $row['nature']]]);
+
+    // ---------- Compression d'un fichier déjà rangé : la version allégée remplace l'original ----------
+    case 'replace':
+        if (!box_can_compress($user)) {
+            vault_audit('access_denied', null, null, 'Compression refusée dans la Boîte à documents (rôle « ' . ($user['role'] ?? '?') . ' »)');
+            box_error('La compression des documents rangés n\'est pas autorisée pour votre rôle. Demandez ce droit à un administrateur.', 403);
+        }
+        $file = box_file_by_uuid((string) ($_POST['id'] ?? '')) ?? box_error('Ce fichier n\'existe plus.', 404);
+        $f = $_FILES['file'] ?? null;
+        if (!$f || $f['error'] === UPLOAD_ERR_NO_FILE) {
+            box_error('Aucun fichier reçu.');
+        }
+        $check = kyc_check_file($f, BOX_FILE_CAP);
+        if (is_string($check)) {
+            box_error($check, 422);
+        }
+        if (($check[1] === 'application/pdf') !== ($file['mime_type'] === 'application/pdf')) {
+            box_error('La version compressée doit garder le même type de document (PDF ou image).', 422);
+        }
+        $oldPath = box_file_path($file) ?? box_error('Fichier introuvable sur le serveur.', 404);
+        $oldSize = (int) filesize($oldPath);
+        $oldHash = (string) hash_file('sha256', $oldPath);
+        // Le fichier a-t-il changé depuis sa lecture (autre poste, autre compression) ?
+        $expected = box_posted_sha('expected_sha256');
+        if ($expected === null || !hash_equals($oldHash, $expected)) {
+            box_error('Ce fichier a été modifié entre-temps : rien n\'a été remplacé. Réessayez.', 409);
+        }
+        if ((int) $f['size'] >= $oldSize) {
+            box_error('La version compressée n\'est pas plus légère : l\'original est conservé.', 422);
+        }
+        $newHash = hash_file('sha256', $f['tmp_name']) ?: null;
+        try {
+            $rel = box_put_file($f + ['ext' => $check[0]]);
+        } catch (Throwable $e) {
+            error_log('[GTC-Vault boîte] compression : ' . $e->getMessage());
+            box_error('La version compressée n\'a pas pu être enregistrée. L\'original est intact.', 500);
+        }
+        $st = $pdo->prepare('UPDATE box_files SET chemin_fichier = ?, taille_fichier = ?, mime_type = ?, sha256 = ?,
+                                    taille_origine = COALESCE(taille_origine, ?), sha256_origine = COALESCE(sha256_origine, ?), updated_at = ?
+                             WHERE id = ? AND chemin_fichier = ?');
+        $st->execute([$rel, (int) $f['size'], $check[1], $newHash, $oldSize, $oldHash, $now, (int) $file['id'], $file['chemin_fichier']]);
+        if ($st->rowCount() !== 1) {
+            box_unlink($rel);
+            box_error('Ce fichier a été modifié entre-temps : rien n\'a été remplacé. Réessayez.', 409);
+        }
+        box_unlink((string) $file['chemin_fichier']);
+        vault_audit('box_compress_file', null, null, $user['name'] . ' a compressé « ' . $file['nom'] . ' » : ' . vault_size($oldSize) . ' → ' . vault_size((int) $f['size'])
+            . ' (Boîte à documents, fichier #' . $file['id'] . ', original remplacé)');
+        box_json(['ok' => true, 'before' => $oldSize, 'after' => (int) $f['size']]);
+
+    case 'compress_done':
+        // Fin d'une compression de plusieurs fichiers : une seule ligne de journal (et un seul e-mail d'activité)
+        if (!box_can_compress($user)) {
+            box_error('Action non autorisée.', 403);
+        }
+        $n = max(0, min(100000, (int) ($_POST['count'] ?? 0)));
+        $saved = max(0, (int) ($_POST['saved'] ?? 0));
+        if ($n > 0) {
+            vault_audit('box_compress', null, null, $user['name'] . ' a compressé ' . $n . ' document' . ($n > 1 ? 's' : '') . ' de la Boîte à documents ('
+                . vault_size($saved) . ' gagnés, originaux remplacés)');
+        }
+        box_json(['ok' => true]);
 
     case 'upload_done':
         $folder = box_target((string) ($_POST['folder'] ?? ''));

@@ -11,7 +11,12 @@
  *            rangé dans la boîte (box_import_client) garde ses fichiers à leur place (seule la base change).
  *   Droits (réglés par rôle dans vault/acces.php, includes/vault_access.php) : « box » consulter ; « box_edit » déposer,
  *            classer, renommer, déplacer ; « box_download » télécharger l'original ; suppression : droit « delete », ou
- *            l'auteur d'un dépôt dans les 24 h (erreur de dépôt). Chaque action est inscrite au journal de sécurité (audit_logs).
+ *            l'auteur d'un dépôt dans les 24 h (erreur de dépôt) ; « box_compress » compresser un fichier déjà rangé.
+ *            Chaque action est inscrite au journal de sécurité (audit_logs).
+ *   Compression : faite dans le navigateur (dashboard/vault/assets/box-compress.js), au dépôt (option) ou sur un fichier
+ *            déjà rangé (la version allégée remplace l'original). taille_origine / sha256_origine gardent la taille et
+ *            l'empreinte du fichier d'origine : place gagnée affichée, et un original déjà rangé puis compressé reste
+ *            reconnu comme doublon.
  */
 declare(strict_types=1);
 
@@ -216,31 +221,69 @@ function box_file_by_uuid(string $uuid): ?array
     return db_one('SELECT f.*, u.name AS uploaded_by_name FROM box_files f LEFT JOIN users u ON u.id = f.uploaded_by WHERE f.uuid = ?', [$uuid]) ?: null;
 }
 
-/** Fichier contrôlé (kyc_check_file) rangé hors web et inscrit dans box_files. Retourne [ligne, chemin absolu]. */
-function box_store_file(PDO $pdo, array $f, ?int $folderId, array $meta, int $userId, string $hash): array
+/** Range un fichier envoyé (contrôlé par kyc_check_file : 'ext' connu) dans le stockage hors web. Retourne son chemin relatif. */
+function box_put_file(array $f): string
 {
     $dir = KYC_STORAGE_DIR . '/boite/' . date('Y/m');
     if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
         throw new RuntimeException('Dossier de stockage inaccessible.');
     }
-    $rel  = 'boite/' . date('Y/m') . '/' . bin2hex(random_bytes(16)) . '.' . $f['ext'];
-    $dest = KYC_STORAGE_DIR . '/' . $rel;
-    if (!move_uploaded_file($f['tmp_name'], $dest)) {
+    $rel = 'boite/' . date('Y/m') . '/' . bin2hex(random_bytes(16)) . '.' . $f['ext'];
+    if (!move_uploaded_file($f['tmp_name'], KYC_STORAGE_DIR . '/' . $rel)) {
         throw new RuntimeException('Copie du fichier impossible.');
     }
-    @chmod($dest, 0640);
-    $original = mb_substr((string) preg_replace('/[^\p{L}\p{N} ._()\-]/u', '_', basename((string) $f['name'])), 0, 255);
+    @chmod(KYC_STORAGE_DIR . '/' . $rel, 0640);
+    return $rel;
+}
+
+/**
+ * Fichier contrôlé (kyc_check_file) rangé hors web et inscrit dans box_files. Retourne [ligne, chemin absolu].
+ * $meta['origine'] = [taille, sha256] : fichier compressé avant l'envoi (taille et empreinte de l'original) ;
+ * $meta['nom_original'] : nom du fichier tel qu'il était sur l'ordinateur (sinon celui reçu).
+ */
+function box_store_file(PDO $pdo, array $f, ?int $folderId, array $meta, int $userId, string $hash): array
+{
+    $rel  = box_put_file($f);
+    $dest = KYC_STORAGE_DIR . '/' . $rel;
+    $original = mb_substr((string) preg_replace('/[^\p{L}\p{N} ._()\-]/u', '_', basename((string) ($meta['nom_original'] ?? $f['name']))), 0, 255);
+    [$sizeOrig, $shaOrig] = $meta['origine'] ?? [null, null];
     $uuid = uuid_v4();
     try {
-        $pdo->prepare('INSERT INTO box_files (uuid, folder_id, nom, nom_original, nature, date_document, tiers, note, chemin_fichier, taille_fichier, mime_type, sha256, created_at, updated_at, uploaded_by)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        $pdo->prepare('INSERT INTO box_files (uuid, folder_id, nom, nom_original, nature, date_document, tiers, note, chemin_fichier, taille_fichier, mime_type, sha256,
+                                              taille_origine, sha256_origine, created_at, updated_at, uploaded_by)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$uuid, $folderId, $meta['nom'], $original, $meta['nature'], $meta['date_document'], $meta['tiers'], $meta['note'],
-                       $rel, (int) $f['size'], $f['mime'], $hash, date('Y-m-d H:i:s'), date('Y-m-d H:i:s'), $userId]);
+                       $rel, (int) $f['size'], $f['mime'], $hash, $sizeOrig, $shaOrig, date('Y-m-d H:i:s'), date('Y-m-d H:i:s'), $userId]);
     } catch (Throwable $e) {
         @unlink($dest);
         throw $e;
     }
     return [box_file_by_uuid($uuid), $dest];
+}
+
+/** Document déjà dans la boîte avec ce contenu (empreinte du fichier rangé, ou de son original s'il a été compressé). */
+function box_find_duplicate(array $hashes): ?array
+{
+    $hashes = array_values(array_unique(array_filter($hashes, fn ($h) => is_string($h) && preg_match('/^[0-9a-f]{64}$/', $h))));
+    if (!$hashes) {
+        return null;
+    }
+    $in = implode(',', array_fill(0, count($hashes), '?'));
+    return db_one("SELECT uuid, nom, folder_id FROM box_files WHERE sha256 IN ({$in}) OR sha256_origine IN ({$in}) LIMIT 1", array_merge($hashes, $hashes)) ?: null;
+}
+
+/** Compresser un fichier déjà rangé ? (droit « Compresser les documents rangés », vault/acces.php) */
+function box_can_compress(array $user): bool
+{
+    return vault_can('box_compress', $user);
+}
+
+/** Fichiers d'un dossier et de tous ses sous-dossiers (compression d'un dossier entier). */
+function box_subtree_files(int $folderId): array
+{
+    $ids = box_subtree($folderId);
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    return db_all("SELECT uuid, nom, taille_fichier, mime_type FROM box_files WHERE folder_id IN ({$in}) ORDER BY folder_id, nom", $ids);
 }
 
 /** Original téléchargeable ? (droit « Télécharger les originaux », vault/acces.php) */

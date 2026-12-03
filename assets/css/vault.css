@@ -940,3 +940,58 @@ a.box-crumb:hover { background: var(--surface-hi); color: var(--blue); }
   .access-bar__actions { width: 100%; margin-left: 0; }
   .access-bar__actions .btn { flex: 1; justify-content: center; }
 }
+
+/* ==========================================================================
+   16. Compression des documents (Boîte à documents : option de dépôt, fenêtre « Compresser »)
+   ========================================================================== */
+.box-zipopt { display: grid; gap: 0.5rem; padding: 0.5rem 0.625rem 0.625rem; }
+.box-zipopt__row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; cursor: pointer; }
+.box-zipopt__text { display: flex; align-items: flex-start; gap: 0.625rem; min-width: 0; font-weight: 600; color: var(--text); }
+.box-zipopt__text > .icon { width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; color: var(--text-muted); }
+.box-zipopt__text small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--text-muted); }
+.box-zipopt.is-on .box-zipopt__text > .icon { color: var(--vault); }
+.box-zipopt__levels { display: flex; margin: 0; }
+.box-zipopt__levels button { flex: 1; padding: 0.375rem 0.5rem; }
+.box-zipopt__levels button[aria-checked="true"] { background: var(--vault); color: #fff; }
+.box-zipopt__levels button:disabled { cursor: not-allowed; opacity: 0.55; }
+.box-zipopt__levels button:focus-visible { outline: 2px solid var(--vault); outline-offset: -2px; }
+.box-zipopt__hint { margin: 0; font-size: 0.75rem; color: var(--text-muted); }
+
+/* Témoin « compression active » à côté du bouton Ajouter */
+.box-zipflag { display: inline-flex; align-items: center; gap: 0.3125rem; min-height: 28px; padding: 0.1875rem 0.625rem; border: 1px solid var(--vault-line); border-radius: 999px; background: var(--vault-soft); color: var(--vault); font-size: 0.75rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.box-zipflag[hidden] { display: none; }
+.box-zipflag .icon { width: 14px; height: 14px; }
+.box-dropzone__zip { display: inline-flex; align-items: center; gap: 0.375rem; font-weight: 600; color: var(--vault) !important; }
+.box-dropzone__zip[hidden] { display: none; }
+.box-dropzone .box-dropzone__zip .icon { width: 16px; height: 16px; }
+
+/* Taille d'un fichier compressé (liste détaillée) */
+.box-zip { display: inline-flex; vertical-align: -2px; margin-left: 0.25rem; color: var(--vault); }
+.box-zip .icon { width: 13px; height: 13px; }
+
+/* Fenêtre « Compresser pour gagner de la place » */
+.box-zipdlg__levels { display: grid; gap: 0.5rem; margin: 0 0 1rem; padding: 0; border: 0; }
+.box-zipdlg__levels legend { margin-bottom: 0.5rem; padding: 0; font-size: 0.8125rem; font-weight: 700; color: var(--anthracite); }
+.box-zipdlg__choice { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.box-zipdlg__choice:has(input:checked) { border-color: var(--vault); background: var(--vault-soft); }
+.box-zipdlg__choice input[type="radio"] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0.125rem 0 0; padding: 0; border: 0; box-shadow: none; accent-color: var(--vault); }
+.box-zipdlg__choice > span { flex: 1; min-width: 0; }
+.box-zipdlg__choice strong { color: var(--anthracite); }
+.box-zipdlg__choice small { display: block; margin-top: 0.125rem; font-size: 0.8125rem; color: var(--text-muted); }
+.box-zipdlg__choice .badge { margin-left: 0.25rem; vertical-align: 1px; }
+.box-zipdlg__warn { margin: 0; }
+.box-zipdlg__run { display: grid; gap: 0.625rem; }
+.box-zipdlg:not([data-busy]) [data-zip-bar] { background: var(--green); }
+.box-zipdlg__status { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--anthracite); }
+.box-zipdlg__list { max-height: min(46vh, 360px); margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.box-zipdlg__list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; padding: 0.5rem 0.75rem; font-size: 0.8125rem; }
+.box-zipdlg__list li + li { border-top: 1px solid var(--line); }
+.box-zipdlg__name { min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; color: var(--text); }
+.box-zipdlg__state { font-weight: 600; color: var(--text-muted); text-align: right; }
+.box-zipdlg__list li[data-tone="live"] .box-zipdlg__state { color: var(--vault); }
+.box-zipdlg__list li[data-tone="ok"] .box-zipdlg__state { color: var(--green-ink); }
+.box-zipdlg__list li[data-tone="dup"] .box-zipdlg__state { color: #8A5A00; }
+.box-zipdlg__list li[data-tone="err"] .box-zipdlg__state { color: var(--red); }
+@media (max-width: 560px) {
+  .box-zipdlg__state { flex-basis: 100%; text-align: left; }
+}
