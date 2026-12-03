@@ -17,12 +17,12 @@ require_role('admin');
 /* ---------- Filtres ---------- */
 $q       = mb_substr(query('q'), 0, 100);
 $who     = (int) query('user');
-$action  = isset(ACTIVITY_ACTIONS[query('action')]) ? query('action') : '';
+$action  = isset(ACTIVITY_ACTIONS[query('action')]) && !in_array(query('action'), ACTIVITY_QUIET_ACTIONS, true) ? query('action') : '';
 $entity  = isset(ACTIVITY_ENTITIES[query('entity')]) ? query('entity') : '';
 $page    = max(1, (int) query('page', '1'));
 $perPage = 50;
 
-$where  = [];
+$where  = [ACTIVITY_NOISE_SQL];   // bruit écarté (includes/activity.php)
 $params = [];
 if ($q !== '') {
     $where[] = '(label LIKE ? OR details LIKE ? OR user_name LIKE ? OR ip LIKE ?)';
@@ -43,7 +43,7 @@ if ($entity !== '') {
 [$from, $to, $dateWhere, $dateParams] = list_date_range('created_at');
 array_push($where, ...$dateWhere);
 array_push($params, ...$dateParams);
-$whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+$whereSql = 'WHERE ' . implode(' AND ', $where);
 $filters  = array_filter(['q' => $q, 'user' => $who ?: '', 'action' => $action, 'entity' => $entity, 'from' => $from, 'to' => $to]);
 
 $who_label = fn (array $r) => trim(($r['user_name'] ?: '—') . ($r['acting_admin'] ? ' (prise de contrôle par ' . $r['acting_admin'] . ')' : ''));
@@ -73,11 +73,11 @@ $total = (int) db_value("SELECT COUNT(*) FROM activity_log {$whereSql}", $params
 $page  = min($page, max(1, (int) ceil($total / $perPage)));
 $rows  = db_all("SELECT * FROM activity_log {$whereSql} ORDER BY id DESC LIMIT {$perPage} OFFSET " . (($page - 1) * $perPage), $params);
 $avatars = array_column(db_all('SELECT id, avatar FROM users WHERE avatar IS NOT NULL'), 'avatar', 'id');
-$users = db_all('SELECT DISTINCT user_id, user_name FROM activity_log WHERE user_id IS NOT NULL ORDER BY user_name');
+$users = db_all('SELECT DISTINCT user_id, user_name FROM activity_log WHERE user_id IS NOT NULL AND ' . ACTIVITY_NOISE_SQL . ' ORDER BY user_name');
 
 // Synthèse des 24 dernières heures
 $since   = (new DateTimeImmutable('now', new DateTimeZone('Africa/Douala')))->modify('-1 day')->format('Y-m-d H:i:s');
-$recent  = db_all('SELECT action, COUNT(*) AS n FROM activity_log WHERE created_at >= ? GROUP BY action', [$since]);
+$recent  = db_all('SELECT action, COUNT(*) AS n FROM activity_log WHERE created_at >= ? AND ' . ACTIVITY_NOISE_SQL . ' GROUP BY action', [$since]);
 $recentN = array_column($recent, 'n', 'action');
 
 /** Lien vers l'élément concerné (s'il existe encore). */
@@ -96,8 +96,9 @@ function activity_link(array $r): ?string
 
 dash_header("Journal d'activité", 'activity');
 ?>
-<p class="page-intro">Toutes les actions sensibles du Dashboard : créations, modifications, suppressions, connexions, exports et sauvegardes.
-    Conservé <?= (int) (ACTIVITY_KEEP_DAYS / 365) ?> ans. Les prises de contrôle de compte sont aussi détaillées dans <a href="users.php">Utilisateurs</a>.</p>
+<p class="page-intro">Uniquement les actions importantes : reçus, factures, courriers, clôtures de caisse, comptes et droits, paramètres,
+    exports, sauvegardes manuelles, suppressions et alertes de sécurité. Conservé <?= (int) (ACTIVITY_KEEP_DAYS / 365) ?> ans.
+    Les connexions réussies n'y figurent pas (dernière connexion de chacun dans <a href="users.php">Utilisateurs</a>) ; les échecs de connexion, si.</p>
 
 <section class="stats stats--summary" aria-label="Dernières 24 heures">
     <article class="stat">
@@ -133,7 +134,7 @@ dash_header("Journal d'activité", 'activity');
         <label class="visually-hidden" for="f-action">Action</label>
         <select id="f-action" name="action" data-autosubmit>
             <option value="">Toutes les actions</option>
-            <?php foreach (ACTIVITY_ACTIONS as $key => $a): ?><option value="<?= e($key) ?>" <?= $key === $action ? 'selected' : '' ?>><?= e($a['label']) ?></option><?php endforeach; ?>
+            <?php foreach (array_diff_key(ACTIVITY_ACTIONS, array_flip(ACTIVITY_QUIET_ACTIONS)) as $key => $a): ?><option value="<?= e($key) ?>" <?= $key === $action ? 'selected' : '' ?>><?= e($a['label']) ?></option><?php endforeach; ?>
         </select>
         <label class="visually-hidden" for="f-entity">Élément</label>
         <select id="f-entity" name="entity" data-autosubmit>

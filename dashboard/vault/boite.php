@@ -368,7 +368,7 @@ vault_header($titleOf());
         </form>
         <div class="box-head__tools">
             <label class="visually-hidden" for="box-sort">Trier</label>
-            <select id="box-sort" class="box-sort" data-native>
+            <select id="box-sort" class="box-sort">
                 <?php foreach (BOX_SORTS as $k => $label): ?>
                     <option value="<?= h($k) ?>"<?= $k === $sort ? ' selected' : '' ?>><?= h($label) ?></option>
                 <?php endforeach; ?>
@@ -396,7 +396,7 @@ vault_header($titleOf());
         <span class="box-selbar__actions">
             <button type="button" class="btn btn--ghost btn--sm" data-bulk="move"><?= icon('swap') ?> Déplacer</button>
             <label class="box-selbar__kind" data-bulk-kind-wrap><span class="visually-hidden">Nature</span>
-                <select data-bulk-kind data-native>
+                <select data-bulk-kind>
                     <option value="">Classer comme…</option>
                     <?php foreach (BOX_KINDS as $k => $label): ?><option value="<?= h($k) ?>"><?= h($label) ?></option><?php endforeach; ?>
                     <option value="-">À classer (aucune nature)</option>
@@ -473,7 +473,7 @@ vault_header($titleOf());
             </div>
             <div class="field">
                 <label for="bf-nature">Nature</label>
-                <select id="bf-nature" name="nature" data-native>
+                <select id="bf-nature" name="nature">
                     <option value="">À classer</option>
                     <?php foreach (BOX_KINDS as $k => $label): ?><option value="<?= h($k) ?>"><?= h($label) ?></option><?php endforeach; ?>
                 </select>

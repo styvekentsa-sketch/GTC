@@ -267,6 +267,9 @@
       current = api;
       isOpen = true;
       clearTimeout(hideTimer);
+      // Dans une fenêtre modale (<dialog>, « top layer »), la liste doit être dans la fenêtre pour passer au-dessus
+      var host = wrap.closest('dialog[open], [popover]') || document.body;
+      if (menu.parentNode !== host) host.appendChild(menu);
       menu.hidden = false;
       position();
       setActive(selectedItem(), true);
@@ -402,15 +405,48 @@
       attributeFilter: ['disabled', 'label', 'selected', 'hidden', 'aria-invalid']
     });
 
-    var api = { open: open, close: close, sync: sync, rebuild: build };
+    var api = { open: open, close: close, sync: sync, rebuild: build, select: select, menu: menu };
     select.gtcSelect = api;
+    instances.push(api);
     build();
   }
 
+  var instances = [];
+
   function enhanceAll(root) {
+    if (root && root.matches && root.matches('select')) { enhance(root); return; }
     (root || document).querySelectorAll('select').forEach(enhance);
   }
 
   window.GTCSelect = { enhance: enhanceAll };
   enhanceAll(document);
+
+  /*
+   * Contenu ajouté ou retiré par les autres scripts (navigation partielle, listes construites en JavaScript,
+   * fenêtres remplies à la volée) : les nouveaux <select> sont transformés automatiquement, et la liste d'un
+   * select retiré de la page est supprimée avec lui.
+   */
+  var pending = false;
+  var added = [];
+  new MutationObserver(function (records) {
+    var removed = false;
+    records.forEach(function (r) {
+      r.addedNodes.forEach(function (n) { if (n.nodeType === 1 && n.tagName !== 'OPTION') added.push(n); });
+      if (r.removedNodes.length) removed = true;
+    });
+    if (pending || (!added.length && !removed)) return;
+    pending = true;
+    setTimeout(function () {
+      pending = false;
+      var nodes = added;
+      added = [];
+      nodes.forEach(function (n) { if (n.isConnected) enhanceAll(n); });
+      instances = instances.filter(function (it) {
+        if (it.select.isConnected) return true;
+        it.close(false);
+        it.menu.remove();
+        return false;
+      });
+    }, 0);
+  }).observe(document.body, { childList: true, subtree: true });
 })();

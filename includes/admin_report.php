@@ -121,7 +121,7 @@ function admin_report_data(): array
 
     // Journal
     $log = [];
-    foreach (report_rows('SELECT created_at, user_name, action, entity, label FROM activity_log ORDER BY id DESC LIMIT 12') as $a) {
+    foreach (report_rows('SELECT created_at, user_name, action, entity, label FROM activity_log WHERE ' . ACTIVITY_NOISE_SQL . ' ORDER BY id DESC LIMIT 12') as $a) {
         $log[] = [date('d/m H:i', strtotime($a['created_at'])), (string) ($a['user_name'] ?? '—'),
                   (ACTIVITY_ACTIONS[$a['action']]['label'] ?? $a['action']) . ' · ' . (ACTIVITY_ENTITIES[$a['entity']] ?? $a['entity']) . ($a['label'] ? ' ' . $a['label'] : '')];
     }

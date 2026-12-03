@@ -50,12 +50,40 @@ const ACTIVITY_ENTITIES = [
 
 const ACTIVITY_KEEP_DAYS = 730;   // historique conservé : 2 ans (purge automatique, voir activity_log())
 
+/*
+ * Bruit écarté du journal : il ne garde que ce qui engage l'entreprise (argent, documents, comptes, droits,
+ * paramètres, données sorties, sécurité). Ne sont plus enregistrés :
+ *   - connexions réussies et déconnexions : la dernière connexion reste dans Utilisateurs (users.last_login_at)
+ *     et chaque connexion déclenche déjà l'alerte par e-mail ; les ÉCHECS de connexion restent journalisés ;
+ *   - sauvegardes automatiques réussies vers S-Drive : leur historique est dans Sauvegardes ; un échec reste journalisé ;
+ *   - photo de profil changée ou retirée par son titulaire ;
+ *   - e-mail d'essai des alertes de connexion.
+ * Les anciennes entrées de ce type sont masquées à l'affichage (ACTIVITY_NOISE_SQL), sans être effacées.
+ */
+const ACTIVITY_QUIET_ACTIONS = ['login', 'logout'];
+const ACTIVITY_NOISE_SQL = "action NOT IN ('login', 'logout')
+    AND NOT (action = 'backup' AND details LIKE '%\"déclenchement\":\"automatique\"%')
+    AND NOT (entity = 'user' AND action = 'update' AND (details LIKE '%\"Photo de profil modifiée\"%' OR details LIKE '%\"Photo de profil retirée\"%'))
+    AND NOT (entity = 'settings' AND label = 'Alertes de connexion' AND details LIKE '{\"test\":%')";
+
+/** Vrai si l'action relève du bruit (voir ci-dessus) : elle n'est alors ni journalisée, ni envoyée par e-mail. */
+function activity_is_noise(string $action, string $entity, string $label, array $details): bool
+{
+    return in_array($action, ACTIVITY_QUIET_ACTIONS, true)
+        || ($action === 'backup' && ($details['déclenchement'] ?? '') === 'automatique')
+        || ($entity === 'user' && $action === 'update' && in_array($details['action'] ?? '', ['Photo de profil modifiée', 'Photo de profil retirée'], true))
+        || ($entity === 'settings' && $label === 'Alertes de connexion' && isset($details['test']));
+}
+
 /**
  * Enregistre une action. $details : informations utiles (montants, ancien → nouveau statut…), stockées en JSON.
  * $user : auteur explicite (connexion, échec de connexion) ; par défaut le compte connecté.
  */
 function activity_log(string $action, string $entity, ?int $entityId = null, string $label = '', array $details = [], ?array $user = null): void
 {
+    if (activity_is_noise($action, $entity, $label, $details)) {
+        return;
+    }
     try {
         $user ??= function_exists('current_user') ? current_user() : null;
         $admin = function_exists('impersonation_admin') ? impersonation_admin() : null;

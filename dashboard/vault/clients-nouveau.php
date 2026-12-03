@@ -403,7 +403,7 @@ vault_header('GTC-Vault · Nouveau dossier KYC');
                     <label for="telephone">Téléphone <span class="text-danger">*</span></label>
                     <div class="vault-phone">
                         <label for="indicatif" class="visually-hidden">Indicatif du pays</label>
-                        <select id="indicatif" name="indicatif" data-native>
+                        <select id="indicatif" name="indicatif">
                             <?php foreach (KYC_DIAL_CODES as $code => [$iso, $country]): ?>
                                 <option value="<?= h($code) ?>" title="<?= h($country) ?>" <?= ($old['indicatif'] ?? '') === $code ? 'selected' : '' ?>><?= h($code) ?> <?= h($iso) ?></option>
                             <?php endforeach; ?>

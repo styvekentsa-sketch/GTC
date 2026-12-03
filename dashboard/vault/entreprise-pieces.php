@@ -523,7 +523,7 @@ vault_header('GTC-Vault · Dossier sur documents');
                     <label for="telephone">Téléphone <span class="field__hint">(si indiqué)</span></label>
                     <div class="vault-phone">
                         <label for="indicatif" class="visually-hidden">Indicatif du pays</label>
-                        <select id="indicatif" name="indicatif" data-native>
+                        <select id="indicatif" name="indicatif">
                             <?php foreach (KYC_DIAL_CODES as $code => [$iso, $country]): ?>
                                 <option value="<?= h($code) ?>" title="<?= h($country) ?>" <?= ($old['indicatif'] ?? '') === $code ? 'selected' : '' ?>><?= h($code) ?> <?= h($iso) ?></option>
                             <?php endforeach; ?>
@@ -818,7 +818,7 @@ vault_header('GTC-Vault · Dossier sur documents');
         + '<p class="kyc-file__meta">' + (TYPES[it.file.type] || '') + (it.pages > 1 ? ' · ' + it.pages + ' pages' : '') + ' · ' + fmtSize(it.file.size)
         + ' · <span class="biz-file__status biz-file__status--' + it.status + '">' + esc(statusText(it)) + '</span>' + more + '</p></div>'
         + '<label class="visually-hidden" for="kind-' + it.id + '">Nature du document ' + (i + 1) + '</label>'
-        + '<select id="kind-' + it.id + '" name="pieces_kind[]" class="biz-file__kind" data-native data-kind>' + opts + '</select>'
+        + '<select id="kind-' + it.id + '" name="pieces_kind[]" class="biz-file__kind" data-kind>' + opts + '</select>'
         + '<button type="button" class="icon-btn" data-show aria-label="Afficher le document" title="Afficher">' + I.eye + '</button>'
         + '<button type="button" class="icon-btn icon-btn--danger" data-del aria-label="Retirer le document" title="Retirer">' + I.x + '</button></li>';
     }).join('');

@@ -825,3 +825,23 @@ a.box-crumb:hover { background: var(--surface-hi); color: var(--blue); }
   .box-selbar__actions { margin-left: 0; }
   .box-import-banner { flex-wrap: wrap; }
 }
+
+/* ==========================================================================
+   14. Menus déroulants personnalisés (assets/js/custom-select.js) dans GTC-Vault
+   Le script reporte la classe du <select> sur son conteneur .cselect : ces règles remplacent
+   celles écrites pour le select natif (marges intérieures, largeur), qui restent pour les écrans tactiles.
+   ========================================================================== */
+.cselect.box-sort, .cselect.biz-file__kind { padding: 0; min-height: 0; font-size: 0.8125rem; }
+.cselect.box-sort { width: auto; min-width: 11.5rem; }
+.cselect.box-sort .cselect__trigger { --cs-pad-y: 0.4375rem; --cs-pad-x: 0.75rem; min-height: 36px; }
+.cselect.biz-file__kind { width: 12.5rem; max-width: 13rem; }
+.cselect.biz-file__kind .cselect__trigger { --cs-pad-y: 0.375rem; --cs-pad-x: 0.625rem; }
+.box-selbar__kind .cselect { width: auto; min-width: 11rem; font-size: 0.8125rem; }
+.box-selbar__kind .cselect__trigger { --cs-pad-y: 0.3125rem; --cs-pad-x: 0.625rem; min-height: 32px; border-color: var(--vault-line); }
+.vault-phone .cselect { flex: 0 0 7.75rem; width: 7.75rem; }
+.vault-phone .cselect__trigger { border-top-right-radius: 0; border-bottom-right-radius: 0; background-color: var(--surface-hi); }
+.vault-phone .cselect.is-open .cselect__trigger, .vault-phone .cselect__trigger:focus { position: relative; z-index: 1; }
+@media (max-width: 640px) {
+  .cselect.biz-file__kind { flex: 1 1 auto; width: auto; max-width: none; }
+  .cselect.box-sort { flex: 1 1 auto; }
+}
