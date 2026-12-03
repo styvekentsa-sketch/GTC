@@ -407,6 +407,51 @@ function session_identity(): string
 }
 
 /**
+ * Familles de modules : même regroupement et mêmes couleurs dans le menu latéral, le fil d'Ariane et le Hub.
+ * clé => [libellé, couleur (blue, green, indigo, magenta, slate), modules dans l'ordre d'affichage].
+ */
+const DASH_FAMILIES = [
+    'finance' => ['Caisse & change',        'blue',    ['invoices', 'closing', 'rates', 'simulator']],
+    'docs'    => ['Documents & logistique', 'green',   ['commercial', 'courriers', 'shipments']],
+    'kyc'     => ['Clients & conformité',   'indigo',  ['vault']],
+    'web'     => ['Site web',               'magenta', ['messages', 'reviews', 'team', 'partners']],
+    'admin'   => ['Administration',         'slate',   ['users', 'activity', 'sdrive', 'backups', 'settings']],
+];
+
+/**
+ * Modules regroupés par famille : [clé famille => ['label', 'tone', 'items' => [clés de modules]]].
+ * Un module sans famille (ajouté plus tard) rejoint l'administration : il n'est jamais perdu.
+ */
+function dash_group_modules(array $modules): array
+{
+    $groups = [];
+    $placed = [];
+    foreach (DASH_FAMILIES as $fk => [$label, $tone, $keys]) {
+        $items = array_values(array_filter($keys, fn ($k) => isset($modules[$k])));
+        if ($items) {
+            $groups[$fk] = ['label' => $label, 'tone' => $tone, 'items' => $items];
+            $placed = array_merge($placed, $items);
+        }
+    }
+    foreach (array_diff(array_keys($modules), $placed) as $k) {
+        $groups['admin'] ??= ['label' => DASH_FAMILIES['admin'][0], 'tone' => DASH_FAMILIES['admin'][1], 'items' => []];
+        $groups['admin']['items'][] = $k;
+    }
+    return $groups;
+}
+
+/** Famille d'un module : ['key', 'label', 'tone'] ou null. */
+function dash_family_of(string $module): ?array
+{
+    foreach (DASH_FAMILIES as $fk => [$label, $tone, $keys]) {
+        if (in_array($module, $keys, true)) {
+            return ['key' => $fk, 'label' => $label, 'tone' => $tone];
+        }
+    }
+    return null;
+}
+
+/**
  * Modules accessibles au compte connecté — source unique du menu latéral et du Hub d'accueil (dashboard/index.php).
  * label : libellé court du menu ; title / desc : bouton du Hub ; tone : couleur de la charte (blue, green, magenta).
  * accent (facultatif) : couleur fixe du bouton du Hub, hors alternance (ex. 'indigo' pour GTC-Vault) ;
@@ -497,7 +542,28 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
     // depuis la caisse) : ni menu, ni barre supérieure, ni pied de page
     $embed = defined('DASH_EMBED') && DASH_EMBED;
     $hasHub = in_array($user['role'] ?? '', OPERATION_ROLES, true);
-    $menu = ($hasHub ? ['index' => ['href' => 'index.php', 'icon' => 'grid', 'label' => 'Accueil (Hub)']] : []) + dash_modules();
+    $modules = dash_modules();
+    $menu = ($hasHub ? ['index' => ['href' => 'index.php', 'icon' => 'grid', 'label' => 'Accueil (Hub)']] : []) + $modules;
+    // En-tête de la page : icône de la famille du module, fil d'Ariane (Accueil › Famille › Module) puis titre
+    $current = $modules[$active] ?? ($active === 'settings' ? ['href' => 'settings.php', 'icon' => 'settings', 'label' => 'Paramètres', 'title' => 'Paramètres'] : null);
+    $family = $current ? dash_family_of($active) : null;
+    $crumbs = [];
+    if ($current && !$hub) {
+        if ($hasHub) {
+            $crumbs[] = ['Accueil', 'index.php'];
+        }
+        if ($family) {
+            $crumbs[] = [$family['label'], null];
+        }
+        $moduleName = $current['title'] ?? $current['label'];
+        if (mb_strtolower($moduleName) !== mb_strtolower($title)) {
+            $crumbs[] = [$current['label'], $current['href']];
+        }
+    }
+    // Messages de réussite : notification discrète (coin de l'écran) ; erreurs et avertissements restent dans la page
+    $flashes = flash_pull();
+    $toasts = array_filter($flashes, fn ($f) => in_array($f['type'], ['success', 'info'], true));
+    $inline = array_filter($flashes, fn ($f) => !in_array($f['type'], ['success', 'info'], true));
     ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -544,15 +610,21 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
     </div>
 
     <nav class="sidebar__nav">
-        <?php foreach ($menu as $key => $item): ?>
-            <a href="<?= e($item['href']) ?>" class="sidebar__link<?= $key === $active ? ' is-active' : '' ?>" data-tip="<?= e($item['label']) ?>"
-               <?= $key === $active ? 'aria-current="page"' : '' ?>>
-                <?= icon($item['icon']) ?>
-                <span><?= e($item['label']) ?></span>
-                <?php if ($key === 'messages' && $unread > 0): ?>
-                    <span class="sidebar__count" data-unread-count title="<?= $unread ?> message<?= $unread > 1 ? 's' : '' ?> non lu<?= $unread > 1 ? 's' : '' ?>"><?= $unread ?></span>
-                <?php endif; ?>
-            </a>
+        <?php if ($hasHub): ?>
+            <a href="index.php" class="sidebar__link sidebar__link--home" data-tip="Accueil (Hub)"><?= icon('grid') ?><span>Accueil (Hub)</span></a>
+        <?php endif; ?>
+        <?php foreach (dash_group_modules($modules) as $g): ?>
+            <p class="sidebar__group sidebar__group--<?= e($g['tone']) ?>" aria-hidden="true"><span><?= e($g['label']) ?></span></p>
+            <?php foreach ($g['items'] as $key): $item = $modules[$key]; ?>
+                <a href="<?= e($item['href']) ?>" class="sidebar__link sidebar__link--<?= e($g['tone']) ?><?= $key === $active ? ' is-active' : '' ?>" data-tip="<?= e($item['label']) ?>"
+                   <?= $key === $active ? 'aria-current="page"' : '' ?>>
+                    <?= icon($item['icon']) ?>
+                    <span><?= e($item['label']) ?></span>
+                    <?php if ($key === 'messages' && $unread > 0): ?>
+                        <span class="sidebar__count" data-unread-count title="<?= $unread ?> message<?= $unread > 1 ? 's' : '' ?> non lu<?= $unread > 1 ? 's' : '' ?>"><?= $unread ?></span>
+                    <?php endif; ?>
+                </a>
+            <?php endforeach; ?>
         <?php endforeach; ?>
     </nav>
 
@@ -615,7 +687,23 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
                 <a href="index.php" class="topbar__hub" title="Retour au Hub : tous les modules"><?= icon('arrow-left') ?><span>Hub</span></a>
             <?php endif; ?>
         <?php endif; ?>
-        <h1 class="topbar__title"><?= e($title) ?></h1>
+        <div class="topbar__heading">
+            <?php if ($current && !$hub): ?>
+                <span class="topbar__icon topbar__icon--<?= e($family['tone'] ?? 'blue') ?>" aria-hidden="true"><?= icon($current['icon']) ?></span>
+            <?php endif; ?>
+            <div class="topbar__text">
+                <?php if ($crumbs): ?>
+                    <nav class="topbar__crumbs" aria-label="Fil d'Ariane">
+                        <ol>
+                            <?php foreach ($crumbs as [$label, $href]): ?>
+                                <li><?= $href ? '<a href="' . e($href) . '">' . e($label) . '</a>' : '<span>' . e($label) . '</span>' ?></li>
+                            <?php endforeach; ?>
+                        </ol>
+                    </nav>
+                <?php endif; ?>
+                <h1 class="topbar__title"><?= e($title) ?></h1>
+            </div>
+        </div>
         <!-- Recherche globale : palette ouverte par ce bouton ou par Ctrl + K (assets/js/global-search.js) -->
         <button type="button" class="topbar__search" data-gs-open aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" title="Recherche globale (Ctrl + K)">
             <?= icon('search') ?><span class="topbar__search-label">Rechercher…</span><kbd data-gs-kbd>Ctrl K</kbd>
@@ -630,8 +718,19 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
     </header>
     <?php endif; ?>
 
+    <!-- Notifications (messages de réussite) : assets/js/dashboard.js § 5 ; window.gtcToast(message, type) pour les scripts -->
+    <div class="toasts" data-toasts aria-live="polite">
+        <?php foreach ($toasts as $f): ?>
+            <div class="toast alert alert--<?= e($f['type']) ?>" role="status" data-autohide>
+                <span class="toast__icon"><?= icon($f['type'] === 'success' ? 'check' : 'bell') ?></span>
+                <p><?= e($f['message']) ?></p>
+                <button type="button" class="toast__close" data-toast-close aria-label="Fermer"><?= icon('x') ?></button>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
     <main class="dash-content" id="contenu">
-        <?php foreach (flash_pull() as $f): ?>
+        <?php foreach ($inline as $f): ?>
             <div class="alert alert--<?= e($f['type']) ?>" role="status" data-autohide>
                 <?= icon($f['type'] === 'success' ? 'check' : 'alert') ?>
                 <p><?= e($f['message']) ?></p>

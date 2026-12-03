@@ -190,28 +190,8 @@ if ($printersOff) {
                  'text' => $printersOff . ' imprimante' . ($printersOff > 1 ? 's' : '') . ' hors ligne', 'cta' => 'Vérifier'];
 }
 
-// ---------- Familles de modules (une couleur par famille) ----------
-$families = [
-    'finance' => ['Caisse & change',        'blue',    ['invoices', 'closing', 'rates', 'simulator']],
-    'docs'    => ['Documents & logistique', 'green',   ['commercial', 'courriers', 'shipments']],
-    'kyc'     => ['Clients & conformité',   'indigo',  ['vault']],
-    'web'     => ['Site web',               'magenta', ['messages', 'reviews', 'team', 'partners']],
-    'admin'   => ['Administration',         'slate',   ['users', 'activity', 'sdrive', 'backups', 'settings']],
-];
-$groups = [];
-$placed = [];
-foreach ($families as $fk => [$label, $tone, $keys]) {
-    $items = array_values(array_filter($keys, fn ($k) => isset($modules[$k])));
-    if ($items) {
-        $groups[$fk] = ['label' => $label, 'tone' => $tone, 'items' => $items];
-        $placed = array_merge($placed, $items);
-    }
-}
-// Module ajouté plus tard sans famille : rangé avec l'administration (jamais perdu)
-foreach (array_diff(array_keys($modules), $placed) as $k) {
-    $groups['admin'] ??= ['label' => 'Administration', 'tone' => 'slate', 'items' => []];
-    $groups['admin']['items'][] = $k;
-}
+// ---------- Familles de modules (une couleur par famille, communes au menu latéral : DASH_FAMILIES) ----------
+$groups = dash_group_modules($modules);
 
 // ---------- Actions rapides (selon les droits) ----------
 $quick = [];

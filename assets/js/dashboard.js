@@ -546,12 +546,40 @@
   }
 
   /* ---------- 5. Masquage automatique ---------- */
-  document.querySelectorAll('[data-autohide]').forEach(function (alert) {
-    setTimeout(function () {
-      alert.classList.add('is-hidden');
-      setTimeout(function () { alert.remove(); }, 450);
-    }, 5000);
+  function hideAlert(alert) {
+    if (alert.classList.contains('is-hidden')) return;
+    alert.classList.add('is-hidden');
+    setTimeout(function () { alert.remove(); }, 450);
+  }
+  function autohide(alert) {
+    var timer = setTimeout(function () { hideAlert(alert); }, 5000);
+    // Notification survolée : elle reste affichée le temps de la lire
+    if (alert.classList.contains('toast')) {
+      alert.addEventListener('mouseenter', function () { clearTimeout(timer); });
+      alert.addEventListener('mouseleave', function () { timer = setTimeout(function () { hideAlert(alert); }, 2500); });
+    }
+  }
+  document.querySelectorAll('[data-autohide]').forEach(autohide);
+  document.addEventListener('click', function (e) {
+    var close = e.target.closest('[data-toast-close]');
+    if (close) hideAlert(close.closest('.toast'));
   });
+  /** Notification discrète depuis un script : window.gtcToast('Lien copié', 'success' | 'info' | 'error'). */
+  window.gtcToast = function (message, type) {
+    var host = document.querySelector('[data-toasts]');
+    if (!host) return;
+    type = type || 'success';
+    var el = document.createElement('div');
+    el.className = 'toast alert alert--' + type;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    var paths = { success: '<path d="m5 12 5 5 9-10"/>', error: '<path d="M12 8v5M12 16h.01"/><circle cx="12" cy="12" r="9"/>', info: '<path d="M12 11v5M12 8h.01"/><circle cx="12" cy="12" r="9"/>' };
+    var svg = function (d) { return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+    el.innerHTML = '<span class="toast__icon">' + svg(paths[type] || paths.info) + '</span><p></p>'
+      + '<button type="button" class="toast__close" data-toast-close aria-label="Fermer">' + svg('<path d="M18 6 6 18M6 6l12 12"/>') + '</button>';
+    el.querySelector('p').textContent = message;
+    host.appendChild(el);
+    autohide(el);
+  };
 
   /* ---------- 10. Menus d'actions des tableaux (« ⋮ », action_menu() dans includes/dashboard.php) ---------- */
   // Le panneau est déplacé à la racine de la page pendant son ouverture et positionné en fixe : il n'est jamais
