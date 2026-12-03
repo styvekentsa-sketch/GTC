@@ -473,6 +473,10 @@ vault_header($titleOf());
         <button type="button" class="icon-btn" data-tray-close aria-label="Fermer" hidden><?= vault_icon('x') ?></button>
     </header>
     <div class="box-tray__bar"><span data-tray-bar></span></div>
+    <div class="box-tray__offer" data-tray-offer hidden>
+        <p><?= vault_icon('compress') ?><span data-tray-offer-text></span></p>
+        <button type="button" class="btn btn--primary btn--sm" data-tray-offer-go><?= vault_icon('compress') ?><span>Compresser et envoyer</span></button>
+    </div>
     <ul class="box-tray__list" data-tray-list></ul>
 </aside>
 
@@ -1186,7 +1190,7 @@ vault_header($titleOf());
     list = list.filter(function (x) { return !/^\./.test(x.file.name) && !/^(thumbs\.db|desktop\.ini)$/i.test(x.file.name); });   // fichiers système
     if (!list.length) return;
     if (!batch || batch.done) {
-      batch = { total: 0, ok: 0, dup: 0, err: 0, bytes: 0, saved: 0, folder: folder, folderName: folderName, done: false };
+      batch = { total: 0, ok: 0, dup: 0, err: 0, big: 0, bytes: 0, saved: 0, folder: folder, folderName: folderName, done: false };
       trayList.innerHTML = '';
     }
     var zipAt = zipLevel();   // option choisie au moment du dépôt (un changement ensuite ne touche pas ce lot)
@@ -1201,7 +1205,14 @@ vault_header($titleOf());
       batch.total++;
       if (!OK_TYPES.test(x.file.name)) { finish(job, 'err', 'Format refusé (PDF, JPG ou PNG)'); return; }
       // Trop lourd : refusé, sauf si la compression peut le ramener sous la limite (vérifié après compression)
-      if (x.file.size > (zipAt ? UPLOAD_CAP : MAX)) { finish(job, 'err', 'Trop lourd (' + size(x.file.size) + ', ' + size(MAX) + ' au maximum)'); return; }
+      if (x.file.size > (zipAt ? UPLOAD_CAP : MAX)) {
+        // Compression désactivée : on propose de compresser d'abord plutôt que de refuser
+        if (!zipAt && window.BoxCompress && x.file.size <= UPLOAD_CAP) {
+          finish(job, 'big', 'Trop lourd (' + size(x.file.size) + ', ' + size(MAX) + ' au maximum) : une fois compressé, il peut passer.');
+          return;
+        }
+        finish(job, 'err', 'Trop lourd (' + size(x.file.size) + ', ' + size(MAX) + ' au maximum)'); return;
+      }
       if (!x.file.size) { finish(job, 'err', 'Fichier vide'); return; }
       queue.push(job);
     });
@@ -1243,7 +1254,18 @@ vault_header($titleOf());
       return prepare(job).then(function (p) { prep = p; return folder; });
     }).then(function (folder) {
       if (prep.file.size > MAX) {
-        throw new Error('Trop lourd (' + size(prep.file.size) + (prep.before ? ' une fois compressé' : '') + ', ' + size(MAX) + ' au maximum)');
+        var tooBig;
+        if (prep.before && job.zip !== 'strong') {
+          // Encore trop lourd en qualité équilibrée : on propose la compression maximale
+          tooBig = new Error('Encore trop lourd une fois compressé (' + size(prep.file.size) + ', ' + size(MAX) + ' au maximum) : essayez la compression maximale.');
+          tooBig.big = 'strong';
+        } else if (prep.before) {
+          tooBig = new Error('Encore trop lourd une fois compressé au maximum (' + size(prep.file.size) + ', ' + size(MAX) + ' au maximum) : découpez le document en plusieurs fichiers.');
+        } else {
+          tooBig = new Error('Trop lourd (' + size(prep.file.size) + ', ' + size(MAX) + ' au maximum)' + (prep.note ? ' et impossible à alléger (' + prep.note.replace(/, gardé tel quel$/, '') + ')' : '')
+            + ' : découpez le document en plusieurs fichiers.');
+        }
+        throw tooBig;
       }
       setState(job, 'Envoi…', 'live');
       return new Promise(function (resolve) {
@@ -1282,7 +1304,10 @@ vault_header($titleOf());
     }).then(function (again) {
       if (again) { run(job, true); return; }   // la place dans la file reste prise par ce fichier
       running--; trayStatus(); pump();
-    }, function (e) { finish(job, 'err', e.message || 'Échec de l\'envoi'); running--; trayStatus(); pump(); });
+    }, function (e) {
+      if (e.big) { job.offer = e.big; finish(job, 'big', e.message); } else finish(job, 'err', e.message || 'Échec de l\'envoi');
+      running--; trayStatus(); pump();
+    });
   }
   function setState(job, text, tone) {
     var s = job.row.querySelector('.box-tray__state');
@@ -1292,6 +1317,18 @@ vault_header($titleOf());
     batch[result]++;
     setState(job, text, result);
     job.row.querySelector('.box-tray__progress span').style.width = '100%';
+    if (result === 'big') {
+      // Document trop lourd : compression proposée (ligne du fichier + bouton groupé en haut du panneau)
+      var go = document.createElement('button');
+      go.type = 'button'; go.className = 'btn btn--primary btn--sm box-tray__zip'; go.setAttribute('data-zip-job', '');
+      go.innerHTML = <?= json_encode(vault_icon('compress')) ?> + '<span></span>';
+      go.querySelector('span').textContent = job.offer === 'strong' ? 'Compresser au maximum' : 'Compresser et envoyer';
+      go.addEventListener('click', function () { compressBig([job]); });
+      job.zipBtn = go;
+      job.row.appendChild(go);
+      (batch.bigJobs = batch.bigJobs || []).push(job);
+      return;
+    }
     if (result === 'dup' || result === 'err') {
       var again = document.createElement('button');
       again.type = 'button'; again.className = 'vault-link-btn';
@@ -1309,12 +1346,33 @@ vault_header($titleOf());
       }
     }
   }
+  /** Compression acceptée pour des fichiers trop lourds : ils repartent dans la file, compressés. */
+  function compressBig(jobs) {
+    jobs.filter(function (j) { return j.zipBtn; }).forEach(function (j) {
+      j.zipBtn.remove(); j.zipBtn = null; batch.big--;
+      j.zip = j.offer === 'strong' ? 'strong' : zipLvl; j.offer = null; j.prepared = null;
+      batch.bigJobs = batch.bigJobs.filter(function (x) { return x !== j; });
+      queue.push(j);
+    });
+    batch.done = false;
+    trayStatus(); pump();
+  }
+  tray.querySelector('[data-tray-offer-go]').addEventListener('click', function () { if (batch && batch.bigJobs) compressBig(batch.bigJobs.slice()); });
   function trayStatus() {
-    var b = batch, handled = b.ok + b.dup + b.err;
+    var b = batch, handled = b.ok + b.dup + b.err + b.big;
     var busy = handled < b.total;
     tray.querySelector('[data-tray-title]').textContent = busy ? 'Dépôt en cours… ' + handled + ' / ' + b.total : 'Dépôt terminé';
+    // Bandeau : fichiers trop lourds qu'une compression peut faire passer
+    var offer = tray.querySelector('[data-tray-offer]');
+    offer.hidden = !b.big;
+    if (b.big) {
+      offer.querySelector('[data-tray-offer-text]').textContent = b.big === 1
+        ? '1 document est trop lourd pour être rangé tel quel. Le compresser d\'abord ?'
+        : b.big + ' documents sont trop lourds pour être rangés tels quels. Les compresser d\'abord ?';
+      offer.querySelector('[data-tray-offer-go] span').textContent = b.big === 1 ? 'Compresser et envoyer' : 'Tout compresser et envoyer (' + b.big + ')';
+    }
     tray.querySelector('[data-tray-sub]').textContent = [b.ok ? b.ok + ' rangé' + (b.ok > 1 ? 's' : '') : '', b.dup ? b.dup + ' déjà dans la boîte' : '', b.err ? b.err + ' en erreur' : '',
-      b.saved ? size(b.saved) + ' gagnés' : '']
+      b.big ? b.big + ' à compresser' : '', b.saved ? size(b.saved) + ' gagnés' : '']
       .filter(Boolean).join(' · ') + ' — dans « ' + b.folderName + ' »';
     tray.querySelector('[data-tray-bar]').style.width = (b.total ? Math.round(handled / b.total * 100) : 0) + '%';
     tray.querySelector('[data-tray-close]').hidden = busy;

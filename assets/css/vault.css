@@ -995,3 +995,14 @@ a.box-crumb:hover { background: var(--surface-hi); color: var(--blue); }
 @media (max-width: 560px) {
   .box-zipdlg__state { flex-basis: 100%; text-align: left; }
 }
+
+/* Document trop lourd : compression proposée dans le panneau de dépôt */
+.box-tray__item[data-tone="big"] .box-tray__state { grid-column: 1 / -1; order: 3; white-space: normal; color: #8A5A00; }
+.box-tray__item[data-tone="big"] .box-tray__progress span { background: var(--gold); }
+.box-tray__zip { order: 4; grid-column: 1 / -1; justify-self: start; min-height: 30px; margin-top: 0.25rem; padding: 0.25rem 0.75rem; }
+.box-tray__zip .icon, .box-tray__offer .btn .icon { width: 15px; height: 15px; }
+.box-tray__offer { display: grid; gap: 0.5rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--vault-line); background: var(--vault-soft); }
+.box-tray__offer[hidden] { display: none; }
+.box-tray__offer p { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--anthracite); }
+.box-tray__offer p .icon { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; color: var(--vault); }
+.box-tray__offer .btn { justify-self: start; }
