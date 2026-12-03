@@ -74,6 +74,8 @@
       badge.textContent = n + ' non ' + (n > 1 ? 'lus' : 'lu');
       badge.hidden = n === 0;
     });
+    // Chiffre clé « Messages du site » (accueil)
+    document.querySelectorAll('[data-unread-value]').forEach(function (el) { el.textContent = n; });
 
     // Bouton « Tout marquer comme lu » (page Messages)
     var readAll = document.querySelector('[data-read-all]');
