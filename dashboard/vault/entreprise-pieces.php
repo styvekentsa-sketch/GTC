@@ -61,7 +61,7 @@ $maxFiles = min(BIZ_FILES_CAP, (int) ini_get('max_file_uploads') ?: BIZ_FILES_CA
 $mb = fn (int $b) => str_replace('.', ',', (string) round($b / 1048576, $b < 10485760 ? 1 : 0)) . ' Mo';
 
 $isCheck = ($_GET['check'] ?? '') === '1';
-$user    = vault_guard($isCheck ? 'json' : false);
+$user    = vault_guard($isCheck ? 'json' : false, 'create');   // droit « Créer et compléter des dossiers »
 $userId  = (int) $user['id'];
 $csrf    = vault_csrf();
 

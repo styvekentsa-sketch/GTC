@@ -26,7 +26,7 @@ ini_set('display_errors', '0');   // réponse JSON ou fichier : aucun message PH
 require_once __DIR__ . '/../../includes/vault_box.php';
 
 $op = (string) ($_REQUEST['op'] ?? '');
-$user = vault_guard($op === 'download' ? 'plain' : 'json');   // connexion du Dashboard + rôle VAULT_ROLES
+$user = vault_guard($op === 'download' ? 'plain' : 'json', 'box');   // droit « Consulter la Boîte à documents » (vault/acces.php)
 $pdo = vault_db();
 
 header('Cache-Control: no-store');
@@ -119,6 +119,11 @@ if (empty($_SESSION['csrf_token']) || !hash_equals((string) $_SESSION['csrf_toke
     box_error('La page a expiré. Rechargez-la puis recommencez.', 419);
 }
 session_write_close();
+// Toute modification (dépôt, classement, déplacement, suppression, rangement de dossiers) : droit « Déposer et classer »
+if (!vault_can('box_edit', $user)) {
+    vault_audit('access_denied', null, null, 'Boîte à documents : modification refusée (' . $op . ', rôle « ' . ($user['role'] ?? '?') . ' »)');
+    box_error('Vous pouvez consulter la Boîte, mais pas la modifier. Demandez ce droit à un administrateur.', 403);
+}
 $now = date('Y-m-d H:i:s');
 $uid = (int) $user['id'];
 

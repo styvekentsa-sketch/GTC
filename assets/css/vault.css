@@ -845,3 +845,98 @@ a.box-crumb:hover { background: var(--surface-hi); color: var(--blue); }
   .cselect.biz-file__kind { flex: 1 1 auto; width: auto; max-width: none; }
   .cselect.box-sort { flex: 1 1 auto; }
 }
+
+/* ==========================================================================
+   15. Droits d'accès par rôle (vault/acces.php)
+   ========================================================================== */
+.access-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 0.75rem; margin-bottom: 1.25rem; }
+.access-role { display: flex; flex-direction: column; gap: 0.875rem; padding: 1rem 1.125rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.access-role__head { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.access-role__head h2 { margin: 0; font-size: 0.9375rem; color: var(--anthracite); }
+.access-role__head p { margin: 0; font-size: 0.75rem; color: var(--text-muted); }
+.access-role__icon { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px; background: var(--vault-soft); color: var(--vault); }
+.access-role__icon .icon { width: 19px; height: 19px; }
+.access-role--admin .access-role__icon { background: var(--blue-soft); color: var(--blue); }
+.access-role__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.375rem 0.75rem; margin: auto 0 0; }
+.access-role__foot small { font-size: 0.75rem; color: var(--text-muted); }
+
+.access-panel { padding: 0; overflow: visible; }
+.access-scroll { overflow-x: auto; }
+.access-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; }
+.access-table thead th { position: sticky; top: 0; z-index: 1; padding: 0.875rem 1rem; border-bottom: 1px solid var(--line); background: var(--surface-hi); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--text-muted); text-align: left; }
+.access-table thead th:first-child { border-top-left-radius: var(--radius); }
+.access-table thead th:last-child { border-top-right-radius: var(--radius); }
+.access-table__role { width: 9.5rem; text-align: center !important; }
+.access-table__role small { display: block; margin-top: 0.125rem; font-size: 0.6875rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.access-group th { padding: 1rem 1rem 0.5rem; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; }
+.access-group strong { font-size: 0.8125rem; color: var(--vault); }
+.access-group span { margin-left: 0.375rem; font-size: 0.75rem; color: var(--text-muted); }
+.access-table tbody tr:not(.access-group) > * { padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.access-table tbody:last-of-type tr:last-child > * { border-bottom: 0; }
+.access-table tbody tr:not(.access-group):hover > * { background: #FBFBFE; }
+.access-table__perm { text-align: left; font-weight: 400; }
+.access-perm { display: grid; gap: 0.125rem; max-width: 34rem; }
+.access-perm__label { font-weight: 600; color: var(--anthracite); }
+.access-perm small { font-size: 0.75rem; line-height: 1.45; color: var(--text-muted); }
+.access-perm__needs { display: inline-flex; align-items: center; gap: 0.25rem; }
+.access-perm__needs .icon { width: 12px; height: 12px; }
+.access-tag { display: inline-block; margin-left: 0.25rem; padding: 0.0625rem 0.4375rem; border-radius: 999px; background: #FDECEC; font-size: 0.6875rem; font-weight: 700; color: #B42318; vertical-align: 0.1em; }
+.access-table__cell { text-align: center; transition: background-color var(--t); }
+.access-table__cell.is-dirty { background: #FFF8E6 !important; }
+.access-always { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); }
+.access-always .icon { width: 15px; height: 15px; }
+
+/* Interrupteur (case à cocher role="switch") */
+.vswitch { position: relative; display: inline-flex; vertical-align: middle; cursor: pointer; }
+.vswitch input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: inherit; }
+.vswitch__track { position: relative; display: block; width: 40px; height: 22px; border-radius: 999px; background: #CBD2DC; transition: background-color 0.18s ease, box-shadow 0.18s ease; }
+.vswitch__thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3); transition: transform 0.18s ease; }
+.vswitch input:checked + .vswitch__track { background: var(--vault); }
+.vswitch input:checked + .vswitch__track .vswitch__thumb { transform: translateX(18px); }
+.vswitch input:focus-visible + .vswitch__track { box-shadow: 0 0 0 3px var(--vault-line); }
+.vswitch:hover input:not(:disabled) + .vswitch__track { filter: brightness(0.96); }
+.vswitch.is-locked { cursor: not-allowed; }
+.vswitch.is-locked .vswitch__track { background: #E5E8ED; }
+.vswitch.is-locked .vswitch__thumb { box-shadow: none; background: #F6F7F9; }
+.vswitch input[data-danger]:checked + .vswitch__track { background: #C2410C; }
+@media (prefers-reduced-motion: reduce) { .vswitch__track, .vswitch__thumb { transition: none; } }
+
+/* Barre d'enregistrement */
+.access-bar { position: relative; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.625rem 1rem; padding: 0.875rem 1rem; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); background: var(--surface); transition: background-color var(--t), box-shadow var(--t); }
+.access-bar.is-dirty { position: sticky; background: #FFFBF0; box-shadow: 0 -8px 24px -12px rgba(15, 23, 42, 0.25); }
+.access-bar__status { margin: 0; font-size: 0.8125rem; color: var(--text-muted); }
+.access-bar.is-dirty .access-bar__status { color: #8A5A00; }
+.access-bar__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+.access-reset { margin-top: 0.875rem; text-align: right; }
+.access-reset .vault-link-btn { display: inline-flex; align-items: center; gap: 0.375rem; }
+.access-reset .icon { width: 14px; height: 14px; }
+
+/* Récapitulatif avant l'enregistrement */
+.access-changes { display: grid; gap: 0.75rem; max-height: 50vh; overflow-y: auto; }
+.access-change { padding: 0.75rem 0.875rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.access-change h3 { margin: 0 0 0.375rem; font-size: 0.9375rem; color: var(--anthracite); }
+.access-change h3 small { margin-left: 0.25rem; font-size: 0.75rem; font-weight: 500; color: var(--text-muted); }
+.access-change ul { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.access-change li > span:first-child { display: inline-block; width: 1rem; font-weight: 700; }
+.access-change .is-add { color: #0B6B33; }
+.access-change .is-remove { color: #B42318; }
+.access-change__warn { margin: 0.5rem 0 0; padding: 0.5rem 0.625rem; border-radius: 8px; background: #FDECEC; font-size: 0.8125rem; color: #B42318; }
+
+/* Mobile : chaque droit devient une carte, un interrupteur par rôle */
+@media (max-width: 760px) {
+  .access-scroll { overflow: visible; }
+  .access-table, .access-table tbody, .access-table tr, .access-table th, .access-table td { display: block; width: auto; }
+  .access-table thead { display: none; }
+  .access-group th { padding: 1rem 1rem 0.375rem; border-bottom: 0; }
+  .access-group span { display: block; margin: 0.125rem 0 0; }
+  .access-table tbody tr:not(.access-group) { padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
+  .access-table tbody tr:not(.access-group) > * { padding: 0; border: 0; }
+  .access-table tbody tr:not(.access-group):hover > * { background: none; }
+  .access-table__perm { margin-bottom: 0.5rem; }
+  .access-table__cell { display: flex !important; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.375rem 0 !important; border-radius: 6px; }
+  .access-table__cell::before { content: attr(data-label); font-size: 0.8125rem; font-weight: 600; color: var(--text); }
+  .access-table__cell.is-dirty { padding-inline: 0.5rem !important; }
+  .access-bar { border-radius: 0 0 var(--radius) var(--radius); }
+  .access-bar__actions { width: 100%; margin-left: 0; }
+  .access-bar__actions .btn { flex: 1; justify-content: center; }
+}

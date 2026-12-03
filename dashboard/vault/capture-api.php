@@ -25,7 +25,7 @@ require_once __DIR__ . '/../../includes/vault.php';
 $action = (string) ($_GET['action'] ?? '');
 // Rôles du coffre-fort + caisse (formulaire GTC-Vault ouvert depuis un reçu ou une facture) : chaque agent ne voit que
 // ses propres captures (created_by), jamais les pièces d'un dossier
-$user   = vault_guard($action === 'file' ? 'plain' : 'json', KYC_CASHDESK_ROLES);
+$user   = vault_guard($action === 'file' ? 'plain' : 'json', ['cashdesk', 'create']);   // droits GTC-Vault (vault/acces.php)
 
 /** Réponse JSON. */
 function capture_json(array $data, int $status = 200): never

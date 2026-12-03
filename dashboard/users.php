@@ -201,7 +201,13 @@ dash_header('Utilisateurs', 'users');
 
 <div class="dash-grid dash-grid--aside">
     <section class="panel">
-        <h2 class="panel__title">Comptes (<?= count($users) ?>)</h2>
+        <header class="panel__head">
+            <h2 class="panel__title">Comptes (<?= count($users) ?>)</h2>
+            <?php if (vault_url() !== null): ?>
+                <!-- Ce que chaque rôle peut faire dans le coffre-fort KYC (vault/acces.php) -->
+                <a href="vault/acces.php" class="btn btn--ghost btn--sm"><?= icon('lock') ?> Droits GTC-Vault</a>
+            <?php endif; ?>
+        </header>
         <div class="table-wrap">
             <table class="table table--stack users-table">
                 <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Dernière connexion</th><th>Statut</th><th class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>

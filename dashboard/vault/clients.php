@@ -196,27 +196,33 @@ function docs_label(int $n): string
 }
 
 /**
- * Menu « ⋮ » d'un dossier : archiver ou restaurer (rôles GTC-Vault), supprimer définitivement (administrateurs).
+ * Menu « ⋮ » d'un dossier : archiver ou restaurer (droit « archive »), supprimer définitivement (droit « delete »).
+ * Aucun droit : pas de menu.
  * Formulaires POST vers vault/client-action.php (jeton CSRF, confirmation avant l'envoi).
  */
 function client_actions_menu(array $r, string $back): string
 {
     $base = ['uuid' => $r['uuid'], 'back' => $back];
     $name = $r['nom_complet'];
-    $items = [$r['archived_at']
-        ? ['post', 'Restaurer le dossier', 'refresh', ['op' => 'restore'] + $base, 'action' => 'vault/client-action.php']
-        : ['post', 'Archiver le dossier', 'archive', ['op' => 'archive'] + $base,
-           "Archiver le dossier de {$name} ?\n\nIl sera retiré du répertoire et de la recherche de la facturation, mais conservé intact : vous pourrez le restaurer à tout moment depuis l'onglet « Archivés ».",
-           'action' => 'vault/client-action.php']];
-    if (is_admin()) {
+    $items = [];
+    if (vault_can('archive')) {
+        $items[] = $r['archived_at']
+            ? ['post', 'Restaurer le dossier', 'refresh', ['op' => 'restore'] + $base, 'action' => 'vault/client-action.php']
+            : ['post', 'Archiver le dossier', 'archive', ['op' => 'archive'] + $base,
+               "Archiver le dossier de {$name} ?\n\nIl sera retiré du répertoire et de la recherche de la facturation, mais conservé intact : vous pourrez le restaurer à tout moment depuis l'onglet « Archivés ».",
+               'action' => 'vault/client-action.php'];
+    }
+    if (vault_can('delete')) {
         $n = (int) ($r['nb_docs'] ?? 0);
-        $items[] = ['sep'];
+        if ($items) {
+            $items[] = ['sep'];
+        }
         $items[] = ['post', 'Supprimer définitivement', 'trash', ['op' => 'delete'] + $base,
             "Supprimer DÉFINITIVEMENT le dossier de {$name}" . ($n ? " et ses {$n} pièce" . ($n > 1 ? 's' : '') . " d'identité" : '') . " ?\n\n"
             . "Cette action est irréversible. Pour retirer simplement le dossier du répertoire, préférez « Archiver ».",
             'danger' => true, 'action' => 'vault/client-action.php'];
     }
-    return action_menu($items, 'Actions du dossier de ' . $name);
+    return $items ? action_menu($items, 'Actions du dossier de ' . $name) : '';
 }
 
 /** Pastilles de filtre, résultats, pagination : renvoyés tels quels à la recherche fluide. */
@@ -262,7 +268,7 @@ function render_results(): string
             <span class="vault-empty__icon"><?= icon('users') ?></span>
             <h2>Aucun dossier KYC pour l'instant</h2>
             <p>Enregistrez votre premier client et ses pièces justificatives.</p>
-            <div class="toolbar__actions"><a href="vault/clients-nouveau.php" class="btn btn--primary"><?= icon('plus') ?> Nouveau client</a></div>
+            <?php if (vault_can('create')): ?><div class="toolbar__actions"><a href="vault/clients-nouveau.php" class="btn btn--primary"><?= icon('plus') ?> Nouveau client</a></div><?php endif; ?>
         </div>
 
     <?php elseif (!$rows): ?>
@@ -272,7 +278,7 @@ function render_results(): string
             <p>Vérifiez l'orthographe, cherchez une partie du nom, du téléphone ou du N° d'identifiant<?= $type ? ', ou élargissez à tous les types' : '' ?>.</p>
             <div class="toolbar__actions">
                 <a href="vault/clients.php" data-nav data-reset class="btn btn--ghost">Effacer la recherche</a>
-                <a href="vault/clients-nouveau.php" class="btn btn--primary"><?= icon('plus') ?> Nouveau client</a>
+                <?php if (vault_can('create')): ?><a href="vault/clients-nouveau.php" class="btn btn--primary"><?= icon('plus') ?> Nouveau client</a><?php endif; ?>
             </div>
         </div>
 
@@ -375,6 +381,12 @@ if (!$error) {
     }
 }
 
+// Bouton « Ajouter » : choix permis par les droits du rôle (vault/acces.php) ; le premier sert de lien sans JavaScript
+$addChoices = array_values(array_filter([
+    vault_can('box_edit') ? 'vault/boite.php?ajouter=1' : null,
+    vault_can('create') ? 'vault/clients-nouveau.php' : null,
+]));
+
 vault_header('GTC-Vault · Répertoire KYC');
 session_write_close();   // en-tête affiché (messages flash consommés) : la session est libérée
 ?>
@@ -414,14 +426,23 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
         <noscript><button type="submit" class="btn btn--ghost btn--sm">Rechercher</button></noscript>
     </form>
     <div class="toolbar__actions">
-        <!-- Boîte à documents : anciens reçus et factures rangés sans dossier client (vault/boite.php) -->
-        <a href="vault/boite.php" class="btn btn--ghost" title="Anciens reçus, factures et documents rangés comme dans un explorateur de fichiers"><?= icon('archive') ?> Boîte à documents</a>
-        <!-- « Ajouter » : on demande d'abord ce que l'agent veut faire (sans JavaScript : nouveau client) -->
-        <a href="vault/clients-nouveau.php" class="btn btn--primary" data-add-choice><?= icon('plus') ?> Ajouter</a>
+        <?php if (is_admin()): ?>
+            <!-- Droits d'accès au GTC-Vault par rôle (vault/acces.php) -->
+            <a href="vault/acces.php" class="btn btn--ghost" title="Choisir ce que chaque rôle peut faire dans le GTC-Vault"><?= icon('lock') ?> Accès</a>
+        <?php endif; ?>
+        <?php if (vault_can('box')): ?>
+            <!-- Boîte à documents : anciens reçus et factures rangés sans dossier client (vault/boite.php) -->
+            <a href="vault/boite.php" class="btn btn--ghost" title="Anciens reçus, factures et documents rangés comme dans un explorateur de fichiers"><?= icon('archive') ?> Boîte à documents</a>
+        <?php endif; ?>
+        <?php if ($addChoices): ?>
+            <!-- « Ajouter » : on demande d'abord ce que l'agent veut faire (sans JavaScript : premier choix permis) -->
+            <a href="<?= h($addChoices[0]) ?>" class="btn btn--primary" data-add-choice><?= icon('plus') ?> Ajouter</a>
+        <?php endif; ?>
     </div>
 </div>
 
-<!-- ==================== QUE VOULEZ-VOUS FAIRE ? ==================== -->
+<!-- ==================== QUE VOULEZ-VOUS FAIRE ? (choix permis par les droits du rôle) ==================== -->
+<?php if ($addChoices): ?>
 <dialog id="add-choice" class="vault-dialog vault-dialog--wide" aria-labelledby="add-choice-title">
     <div class="vault-dialog__head">
         <span class="vault-dialog__icon"><?= icon('plus') ?></span>
@@ -432,6 +453,7 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
         <button type="button" class="icon-btn" data-choice-close aria-label="Fermer"><?= vault_icon('x') ?></button>
     </div>
     <nav class="vault-choices" aria-label="Type d'ajout">
+        <?php if (vault_can('box_edit')): ?>
         <a href="vault/boite.php?ajouter=1" class="vault-choice">
             <span class="vault-choice__icon vault-choice__icon--box"><?= icon('archive') ?></span>
             <span class="vault-choice__text">
@@ -440,6 +462,7 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
             </span>
             <?= icon('arrow') ?>
         </a>
+        <?php endif; if (vault_can('create')): ?>
         <a href="vault/clients-nouveau.php" class="vault-choice">
             <span class="vault-choice__icon vault-choice__icon--kyc"><?= vault_icon('id-card') ?></span>
             <span class="vault-choice__text">
@@ -456,8 +479,10 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
             </span>
             <?= icon('arrow') ?>
         </a>
+        <?php endif; ?>
     </nav>
 </dialog>
+<?php endif; ?>
 
 <!-- ==================== RÉSULTATS ==================== -->
 <section class="panel vault-results" id="results" aria-live="polite" aria-busy="false">
@@ -574,12 +599,12 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
 
   // « Ajouter » : choix de l'action (ranger des archives, nouveau client, dossier sur documents)
   var choice = document.getElementById('add-choice');
-  document.querySelector('[data-add-choice]').addEventListener('click', function (e) {
+  if (choice) document.querySelector('[data-add-choice]').addEventListener('click', function (e) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || typeof choice.showModal !== 'function') return;
     e.preventDefault();
     choice.showModal();
   });
-  choice.addEventListener('click', function (e) { if (e.target === choice || e.target.closest('[data-choice-close]')) choice.close(); });
+  if (choice) choice.addEventListener('click', function (e) { if (e.target === choice || e.target.closest('[data-choice-close]')) choice.close(); });
 })();
 </script>
 

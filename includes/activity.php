@@ -46,6 +46,7 @@ const ACTIVITY_ENTITIES = [
     'database'   => 'Base de données',
     'cash'       => 'Caisse',
     'sdrive'     => 'Connexion S-Drive',
+    'vault_access' => 'Droits GTC-Vault',
 ];
 
 const ACTIVITY_KEEP_DAYS = 730;   // historique conservé : 2 ans (purge automatique, voir activity_log())

@@ -2,8 +2,11 @@
 /**
  * GTC-Vault — Archivage, restauration et suppression d'un dossier client (POST uniquement, jeton CSRF).
  *
- *   op=archive   dossier masqué du répertoire et de la recherche de la facturation ; conservé intact, restaurable
- *                (rôles GTC-Vault : administration, conformité, agents) ;
+ *   Chaque action exige un droit du rôle, réglé par l'administration (vault/acces.php, includes/vault_access.php) :
+ *   archive / restore → « archive », delete → « delete », add_document → « create », verify → « verify »,
+ *   to_box → « box_edit ». Refus journalisé.
+ *
+ *   op=archive   dossier masqué du répertoire et de la recherche de la facturation ; conservé intact, restaurable ;
  *   op=restore   dossier archivé remis dans le répertoire (mêmes rôles) ;
  *   op=add_document  pièce ajoutée au dossier (compléter un dossier provisoire créé depuis la caisse) ;
  *   op=verify    dossier provisoire vérifié et validé : pièces complètes, jamais par la personne qui l'a créé
@@ -11,7 +14,7 @@
  *   op=to_box    dossier provisoire « sur documents » rangé dans la Boîte à documents (vault/boite.php) : ses documents
  *                passent dans un dossier à son nom, la fiche client est retirée (includes/vault_box.php) ;
  *   op=delete    suppression DÉFINITIVE du dossier, de ses pièces (fichiers) et de sa photo de profil —
- *                administrateurs uniquement, et refusée si des reçus ou factures sont rattachés au dossier :
+ *                droit « Supprimer définitivement », et refusée si des reçus ou factures sont rattachés au dossier :
  *                la preuve d'identification d'une opération doit être conservée (obligation KYC / LBC-FT) ;
  *                on archive alors le dossier.
  * Chaque action est inscrite au journal de sécurité (audit_logs), avec l'agent, la date et l'adresse IP.
@@ -20,7 +23,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../includes/vault.php';
 
-$user = vault_guard();   // connexion du Dashboard + rôle VAULT_ROLES
+$user = vault_guard();   // connexion du Dashboard + droit « Ouvrir le GTC-Vault »
 
 /** Retour vers la page d'origine (liste filtrée ou fiche) — jamais vers une autre page ni un autre site. */
 function action_back(string $fallback): string
@@ -53,6 +56,14 @@ $back = action_back('vault/clients.php');
 // Depuis la fiche d'un dossier supprimé : retour au répertoire (la fiche n'existe plus)
 $toList = fn () => str_starts_with($back, 'vault/client.php') ? 'vault/clients.php' : $back;
 
+// Droit exigé par l'action (vault/acces.php)
+$need = ['archive' => 'archive', 'restore' => 'archive', 'delete' => 'delete', 'to_box' => 'box_edit', 'add_document' => 'create', 'verify' => 'verify'][$op] ?? null;
+if ($need !== null && !vault_can($need, $user)) {
+    vault_audit('access_denied', $client, null, 'Action « ' . $op . ' » refusée (rôle « ' . ($user['role'] ?? '?') . ' », droit requis : ' . VAULT_PERMS[$need]['label'] . ') sur le dossier de ' . $name);
+    flash('error', 'Vous n\'avez pas le droit « ' . VAULT_PERMS[$need]['label'] . ' ». Demandez-le à un administrateur.');
+    redirect('../' . $back);
+}
+
 switch ($op) {
     case 'archive':
         if ($client['archived_at'] === null) {
@@ -71,11 +82,6 @@ switch ($op) {
         redirect('../' . $back);
 
     case 'delete':
-        if (($user['role'] ?? '') !== 'admin') {
-            vault_audit('access_denied', $client, null, 'Suppression refusée (rôle « ' . ($user['role'] ?? '?') . ' ») du dossier de ' . $name);
-            flash('error', 'Seul un administrateur peut supprimer un dossier. Vous pouvez l\'archiver.');
-            redirect('../' . $back);
-        }
         // Dossier lié à des reçus ou factures : suppression refusée, archivage proposé
         $linked = (int) db_value('SELECT COUNT(*) FROM invoices WHERE vault_client_id = ?', [(int) $client['id']])
                 + (int) db_value('SELECT COUNT(*) FROM commercial_invoices WHERE vault_client_id = ?', [(int) $client['id']]);

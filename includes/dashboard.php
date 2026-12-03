@@ -48,7 +48,9 @@ const MESSAGE_ROLES = ['admin', 'secretaire'];
  * Mêmes rôles que KYC_VIEW_ROLES dans GTC-Vault. « conformite » n'existe pas encore dans USER_ROLES :
  * il prendra effet dès que ce rôle sera créé. Caissiers et accueil n'y ont pas accès.
  */
-const VAULT_ROLES = ['admin', 'conformite', 'agent'];
+const VAULT_ROLES = ['admin', 'conformite', 'agent'];   // rôles d'origine ; les droits réels sont réglés dans vault/acces.php
+
+require_once __DIR__ . '/vault_access.php';   // vault_can() : droits GTC-Vault par rôle, réglés par l'administration
 
 /**
  * Adresse de GTC-Vault vue depuis le Dashboard (GTC_VAULT_URL, includes/config.php), ou null si le module
@@ -427,8 +429,8 @@ function dash_modules(): array
             // « Impression réseau » (file des travaux) retiré le 11/11/2026 ; les imprimantes des reçus restent dans Paramètres
         ];
     }
-    // GTC-Vault : coffre-fort KYC, réservé à l'administration, à la conformité et aux agents (VAULT_ROLES)
-    if (in_array($user['role'] ?? '', VAULT_ROLES, true) && ($vault = vault_url()) !== null) {
+    // GTC-Vault : coffre-fort KYC, pour les rôles qui ont le droit « Ouvrir le GTC-Vault » (vault/acces.php)
+    if (vault_can('access', $user) && ($vault = vault_url()) !== null) {
         $modules['vault'] = ['href' => $vault, 'icon' => 'vault', 'label' => 'GTC-Vault (KYC)', 'title' => 'GTC-Vault',
                              'tag' => 'Coffre-Fort & KYC', 'desc' => 'Gestion des dossiers clients, CNI et pièces d\'identité',
                              'tone' => 'blue', 'accent' => 'indigo'];

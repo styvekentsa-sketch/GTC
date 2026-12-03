@@ -209,7 +209,7 @@ function kyc_link_audit(array $client, string $docLabel, string $number, string 
 /** Le compte connecté peut-il ouvrir la fiche GTC-Vault (pièces d'identité) ? */
 function kyc_can_open_vault(): bool
 {
-    return in_array(current_user()['role'] ?? '', VAULT_ROLES, true) && vault_url() !== null;
+    return vault_can('access') && vault_url() !== null;
 }
 
 /** Badge « Dossier KYC complet / incomplet » ($missing en info-bulle). $compact : libellé court (listes). */
@@ -260,8 +260,8 @@ function kyc_link_summary(?array $client, ?string $statusAtIssue): string
  */
 function kyc_link_field(?array $linked, array $fill, ?string $error = null, string $context = 'receipt'): string
 {
-    // Enregistrement rapide d'un nouveau client (dashboard/client-quick.php) : comptes des opérations
-    $quick = in_array(current_user()['role'] ?? '', OPERATION_ROLES, true);
+    // Enregistrement d'un nouveau client depuis la caisse : droit « cashdesk » ou « create » du GTC-Vault (vault/acces.php)
+    $quick = vault_can('cashdesk') || vault_can('create');
     ob_start(); ?>
     <div class="field field--full kyc-link" data-kyc-link data-api="clients-api.php" data-context="<?= $context === 'invoice' ? 'invoice' : 'receipt' ?>"
          data-fill="<?= e(json_encode($fill)) ?>"<?= kyc_can_open_vault() ? ' data-vault="1"' : '' ?><?= $quick ? ' data-quick="1"' : '' ?>>

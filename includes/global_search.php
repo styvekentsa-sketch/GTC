@@ -70,7 +70,7 @@ function gs_search(string $q, array $user): array
     $enc = rawurlencode($q);
 
     // ---------- Clients GTC-Vault (rôles du coffre-fort uniquement : la fiche montre les pièces d'identité) ----------
-    if (in_array($role, VAULT_ROLES, true) && vault_url() !== null) {
+    if (vault_can('access', $user) && vault_url() !== null) {
         [$where, $params] = gs_where($likes, ['nom_complet', 'telephone', 'numero_identifiant'], $q, 'telephone');
         $count = (int) db_value("SELECT COUNT(*) FROM clients WHERE {$where}", $params);
         if ($count) {
@@ -177,7 +177,7 @@ function gs_scopes(array $user): array
 {
     $role = (string) ($user['role'] ?? '');
     $scopes = [];
-    if (in_array($role, VAULT_ROLES, true) && vault_url() !== null) {
+    if (vault_can('access', $user) && vault_url() !== null) {
         $scopes[] = 'clients GTC-Vault (nom, téléphone, N° CNI / RCCM)';
     }
     if (in_array($role, OPERATION_ROLES, true)) {

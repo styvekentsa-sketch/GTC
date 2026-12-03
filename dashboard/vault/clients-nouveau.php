@@ -32,7 +32,7 @@ if ($cashdesk) {
     require_once __DIR__ . '/../../includes/kyc_link.php';
 }
 
-$user   = vault_guard(false, $cashdesk ? KYC_CASHDESK_ROLES : VAULT_ROLES);
+$user   = vault_guard(false, $cashdesk ? ['cashdesk', 'create'] : 'create');   // droits GTC-Vault (vault/acces.php)
 if ($cashdesk) {
     // Affichage dans la fenêtre des reçus / factures : autorisé pour les pages du site lui-même uniquement
     // (les autres pages du Dashboard restent interdites d'iframe : X-Frame-Options DENY, includes/auth.php)

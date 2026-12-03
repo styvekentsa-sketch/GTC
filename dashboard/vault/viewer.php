@@ -21,7 +21,10 @@ ini_set('log_errors', '1');
 
 require_once __DIR__ . '/../../includes/vault.php';
 
-$user = vault_guard('plain');   // connexion du Dashboard + rôle VAULT_ROLES
+// Droit exigé (vault/acces.php) : « Consulter la Boîte » pour un fichier de la Boîte, « Imprimer » pour le dossier imprimé,
+// « Ouvrir le GTC-Vault » pour l'aperçu d'une pièce KYC
+$m = (string) ($_GET['m'] ?? '');
+$user = vault_guard('plain', str_starts_with($m, 'box') ? 'box' : ($m === 'print' ? 'print' : 'access'));
 
 $docId = (int) ($_GET['d'] ?? 0);
 // image : aperçu filigrané · print : même image pour le dossier imprimé (print.php), journalisée comme impression

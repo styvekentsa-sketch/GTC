@@ -28,7 +28,7 @@ $user = current_user();
 if (!$user) {
     $reply(401, ['error' => 'Session expirée : reconnectez-vous.']);
 }
-if (!in_array($user['role'], KYC_LINK_ROLES, true)) {
+if (!in_array($user['role'], KYC_LINK_ROLES, true) && !vault_can('access', $user) && !vault_can('cashdesk', $user)) {
     $reply(403, ['error' => 'Accès refusé.']);
 }
 session_write_close();

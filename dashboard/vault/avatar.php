@@ -19,7 +19,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
 require_once __DIR__ . '/../../includes/vault.php';
 
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
-$user   = vault_guard($isPost ? 'json' : 'plain');
+$user   = vault_guard($isPost ? 'json' : 'plain', $isPost ? 'create' : 'access');   // photo : voir (Ouvrir) / changer (Créer et compléter)
 
 /** Réponse JSON (enregistrement, suppression). */
 function avatar_json(array $data, int $status = 200): never

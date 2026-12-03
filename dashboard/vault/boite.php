@@ -16,7 +16,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/vault_box.php';
 
 $partial = ($_GET['partial'] ?? '') === '1';
-$user = vault_guard($partial ? 'json' : false);   // connexion du Dashboard + rôle VAULT_ROLES
+$user = vault_guard($partial ? 'json' : false, 'box');   // droit « Consulter la Boîte à documents » (vault/acces.php)
+// Droits du rôle (vault/acces.php) : sans « Déposer et classer », la boîte est en consultation seule
+$canEdit = vault_can('box_edit', $user);
 header('Cache-Control: no-store, private, max-age=0');
 header('X-Frame-Options: DENY');
 header("Content-Security-Policy: frame-ancestors 'none'");
@@ -151,7 +153,7 @@ try {
     $stats = ['n' => (int) $s['n'], 'size' => (int) $s['size'], 'folders' => count(box_folders_map())];
 
     // Dossiers « sur documents » qui peuvent être rangés ici (provisoires, documents commerciaux seulement, sans reçu lié)
-    if (!$partial) {
+    if (!$partial && $canEdit) {
         foreach ($pdo->query("SELECT c.id, c.uuid, c.nom_complet, c.review_status, c.review_source, c.created_at,
                                      (SELECT COUNT(*) FROM client_documents d WHERE d.client_id = c.id) AS nb
                               FROM clients c WHERE c.review_source = 'pieces_commerciales' AND c.review_status = 'pending'
@@ -187,7 +189,7 @@ function box_file_icon(string $mime): string
 /** Fil d'Ariane, pastilles, éléments, pagination : renvoyés tels quels à la navigation fluide. */
 function render_box(): string
 {
-    global $error, $folder, $trail, $words, $q, $kind, $kindCounts, $scopeTotal, $folders, $files, $total, $page, $pages, $user, $isEmptyBox;
+    global $error, $folder, $trail, $words, $q, $kind, $kindCounts, $scopeTotal, $folders, $files, $total, $page, $pages, $user, $isEmptyBox, $canEdit;
     ob_start(); ?>
     <div class="box-bar">
         <nav class="box-crumbs" aria-label="Emplacement">
@@ -203,7 +205,7 @@ function render_box(): string
                 <?php endif; ?>
             <?php endforeach; endif; ?>
         </nav>
-        <?php if ($folder && !$words): ?>
+        <?php if ($folder && !$words && $canEdit): ?>
             <span class="box-bar__tools">
                 <button type="button" class="btn btn--ghost btn--sm" data-folder-edit="<?= h($folder['uuid']) ?>" data-name="<?= h($folder['nom']) ?>" data-note="<?= h((string) $folder['note']) ?>"><?= icon('edit') ?> Renommer</button>
             </span>
@@ -234,11 +236,15 @@ function render_box(): string
                 <div class="toolbar__actions"><a href="<?= h($folder ? 'vault/boite.php?f=' . $folder['uuid'] : 'vault/boite.php') ?>" data-nav data-reset class="btn btn--ghost">Effacer la recherche</a></div>
             <?php else: ?>
                 <h2><?= $isEmptyBox ? 'La boîte est vide' : 'Ce dossier est vide' ?></h2>
+                <?php if ($canEdit): ?>
                 <p>Glissez ici vos reçus, factures et autres documents — ou un dossier entier depuis l'ordinateur.<br>Aucune information n'est demandée : vous pourrez classer plus tard.</p>
                 <div class="toolbar__actions">
                     <button type="button" class="btn btn--primary" data-pick="files"><?= vault_icon('upload') ?> Choisir des fichiers</button>
                     <button type="button" class="btn btn--ghost" data-pick="dir"><?= icon('archive') ?> Choisir un dossier</button>
                 </div>
+                <?php else: ?>
+                <p>Aucun document n'est encore rangé ici.</p>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
 
@@ -253,8 +259,8 @@ function render_box(): string
             <?php foreach ($folders as $f):
                 $n = $f['n_files'] + $f['n_subs'];
                 $where = $words ? box_path_label($f['parent_id']) : ''; ?>
-                <li class="box-item box-item--folder" data-item data-type="folder" data-uuid="<?= h($f['uuid']) ?>" data-name="<?= h($f['nom']) ?>" data-note="<?= h((string) $f['note']) ?>" draggable="true">
-                    <label class="box-item__check" title="Sélectionner"><input type="checkbox" data-select aria-label="Sélectionner le dossier <?= h($f['nom']) ?>"></label>
+                <li class="box-item box-item--folder" data-item data-type="folder" data-uuid="<?= h($f['uuid']) ?>" data-name="<?= h($f['nom']) ?>" data-note="<?= h((string) $f['note']) ?>"<?= $canEdit ? ' draggable="true"' : '' ?>>
+                    <?php if ($canEdit): ?><label class="box-item__check" title="Sélectionner"><input type="checkbox" data-select aria-label="Sélectionner le dossier <?= h($f['nom']) ?>"></label><?php endif; ?>
                     <a href="vault/boite.php?f=<?= h($f['uuid']) ?>" data-nav data-open class="box-item__main" draggable="false">
                         <span class="box-item__icon box-item__icon--folder"><?= icon('archive') ?></span>
                         <span class="box-item__text">
@@ -278,8 +284,8 @@ function render_box(): string
                     data-info="<?= h(box_type_label($f['mime_type']) . ' · ' . vault_size((int) $f['taille_fichier'])) ?>"
                     data-added="<?= h('Ajouté le ' . $ad . ' par ' . ($f['uploaded_by_name'] ?: '—')) ?>"
                     data-where="<?= h(box_path_label($f['folder_id'] === null ? null : (int) $f['folder_id']) ?: 'Racine de la boîte') ?>"
-                    <?= $canDel ? 'data-can-delete' : '' ?> draggable="true">
-                    <label class="box-item__check" title="Sélectionner"><input type="checkbox" data-select aria-label="Sélectionner <?= h($f['nom']) ?>"></label>
+                    <?= $canDel ? 'data-can-delete' : '' ?><?= $canEdit ? ' draggable="true"' : '' ?>>
+                    <?php if ($canEdit): ?><label class="box-item__check" title="Sélectionner"><input type="checkbox" data-select aria-label="Sélectionner <?= h($f['nom']) ?>"></label><?php endif; ?>
                     <button type="button" data-open class="box-item__main" draggable="false">
                         <span class="box-item__icon box-item__icon--<?= $f['mime_type'] === 'application/pdf' ? 'pdf' : 'img' ?>"><?= box_file_icon($f['mime_type']) ?></span>
                         <span class="box-item__text">
@@ -377,6 +383,7 @@ vault_header($titleOf());
                 <button type="button" data-view="grid" aria-pressed="true" title="Grandes icônes"><?= icon('grid') ?><span class="visually-hidden">Grandes icônes</span></button>
                 <button type="button" data-view="list" aria-pressed="false" title="Liste détaillée"><?= icon('menu') ?><span class="visually-hidden">Liste</span></button>
             </div>
+            <?php if ($canEdit): ?>
             <button type="button" class="btn btn--ghost btn--sm" data-mkdir><?= icon('plus') ?> Nouveau dossier</button>
             <details class="amenu box-add" data-amenu>
                 <summary class="btn btn--primary btn--sm" aria-haspopup="menu"><?= vault_icon('upload') ?> Ajouter</summary>
@@ -385,6 +392,9 @@ vault_header($titleOf());
                     <button type="button" class="amenu__item" role="menuitem" data-pick="dir"><?= icon('archive') ?><span>Un dossier entier<small>Ses sous-dossiers sont recréés</small></span></button>
                 </div>
             </details>
+            <?php else: ?>
+            <span class="badge badge--muted box-readonly" title="Votre rôle peut consulter la Boîte, mais pas y déposer ni classer"><?= icon('eye') ?> Consultation seule</span>
+            <?php endif; ?>
         </div>
         <input type="file" id="box-pick-files" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
         <input type="file" id="box-pick-dir" webkitdirectory multiple hidden>
@@ -425,7 +435,7 @@ vault_header($titleOf());
     <?= icon('shield') ?>
     <span><span data-stats><?= h(box_stats_text($stats)) ?></span>
         — stockés hors du site, aperçus filigranés, chaque consultation et chaque modification est enregistrée.
-        <?= $canDownload ? '' : 'Téléchargement des originaux : administration et conformité.' ?></span>
+        <?= $canDownload ? '' : 'Téléchargement des originaux réservé aux rôles autorisés par l\'administration.' ?></span>
 </p>
 
 <!-- ==================== DÉPÔTS EN COURS ==================== -->
@@ -445,13 +455,17 @@ vault_header($titleOf());
 <!-- ==================== MENU D'UN ÉLÉMENT ==================== -->
 <div class="amenu__panel amenu__panel--floating box-menu" id="box-menu" role="menu" hidden>
     <button type="button" class="amenu__item" role="menuitem" data-act="open"><?= icon('eye') ?><span data-open-label>Ouvrir</span></button>
+    <?php if ($canEdit): ?>
     <button type="button" class="amenu__item" role="menuitem" data-act="edit"><?= icon('edit') ?><span data-edit-label>Détails et classement</span></button>
     <button type="button" class="amenu__item" role="menuitem" data-act="move"><?= icon('swap') ?><span>Déplacer vers…</span></button>
+    <?php endif; ?>
     <?php if ($canDownload): ?>
         <button type="button" class="amenu__item" role="menuitem" data-act="download" data-only="file"><?= icon('download') ?><span>Télécharger l'original</span></button>
     <?php endif; ?>
+    <?php if ($canEdit): ?>
     <hr class="amenu__sep">
     <button type="button" class="amenu__item amenu__item--danger" role="menuitem" data-act="delete"><?= icon('trash') ?><span>Supprimer</span></button>
+    <?php endif; ?>
 </div>
 
 <!-- ==================== DÉTAILS D'UN FICHIER ==================== -->
@@ -622,6 +636,7 @@ vault_header($titleOf());
   var AGENT = <?= json_encode($user['name'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   var KINDS = <?= json_encode(BOX_KINDS, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
   var API = 'vault/boite-api.php';
+  var CAN_EDIT = <?= $canEdit ? 'true' : 'false' ?>;   // droit « Déposer et classer » (vault/acces.php)
   var box = document.getElementById('box');
   var content = document.getElementById('box-content');
   var searchForm = document.getElementById('box-search');
@@ -729,7 +744,7 @@ vault_header($titleOf());
     selbar.querySelector('[data-bulk-kind-wrap]').hidden = !files.length;
     selbar.querySelector('[data-bulk="delete"]').hidden = !files.length || files.length !== sel.length;
   }
-  function setSelected(li, on) { li.classList.toggle('is-selected', on); li.querySelector('[data-select]').checked = on; }
+  function setSelected(li, on) { li.classList.toggle('is-selected', on); var c = li.querySelector('[data-select]'); if (c) c.checked = on; }
   function clearSelection() { items().forEach(function (li) { setSelected(li, false); }); syncSelection(); }
   var lastClicked = null;
 
@@ -743,7 +758,7 @@ vault_header($titleOf());
     var nav = e.target.closest('a[data-nav]');
     var li = e.target.closest('[data-item]');
     // Ctrl / Maj + clic : sélection (comme dans l'explorateur de fichiers)
-    if (li && (e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest('[data-more], .box-item__check')) {
+    if (CAN_EDIT && li && (e.ctrlKey || e.metaKey || e.shiftKey) && !e.target.closest('[data-more], .box-item__check')) {
       e.preventDefault();
       if (e.shiftKey && lastClicked && lastClicked !== li) {
         var all = items(), a = all.indexOf(lastClicked), b = all.indexOf(li);
@@ -796,11 +811,16 @@ vault_header($titleOf());
     menuItem = li;
     var isFile = li.getAttribute('data-type') === 'file';
     menu.querySelector('[data-open-label]').textContent = isFile ? 'Aperçu' : 'Ouvrir le dossier';
-    menu.querySelector('[data-edit-label]').textContent = isFile ? 'Détails et classement' : 'Renommer';
+    var editLabel = menu.querySelector('[data-edit-label]');
+    if (editLabel) editLabel.textContent = isFile ? 'Détails et classement' : 'Renommer';
     menu.querySelectorAll('[data-only="file"]').forEach(function (el) { el.hidden = !isFile; });
     var del = menu.querySelector('[data-act="delete"]');
-    del.hidden = isFile && !li.hasAttribute('data-can-delete');
-    del.querySelector('span').textContent = isFile ? 'Supprimer' : 'Supprimer le dossier (vide)';
+    if (del) {
+      del.hidden = isFile && !li.hasAttribute('data-can-delete');
+      del.querySelector('span').textContent = isFile ? 'Supprimer' : 'Supprimer le dossier (vide)';
+    }
+    var sep = menu.querySelector('.amenu__sep');
+    if (sep) sep.hidden = !del || del.hidden;
     menu.hidden = false;
     menu.classList.add('is-open');
     var r = btn ? btn.getBoundingClientRect() : { left: x, right: x, bottom: y, top: y };
@@ -918,7 +938,8 @@ vault_header($titleOf());
   folderDlg.querySelector('[data-folder-delete]').addEventListener('click', function () {
     deleteFolder(folderCtx.uuid, folderCtx.name).then(function (ok) { if (ok) folderDlg.close(); });
   });
-  box.querySelector('[data-mkdir]').addEventListener('click', function () { folderDialog(null); });
+  var mkdirBtn = box.querySelector('[data-mkdir]');
+  if (mkdirBtn) mkdirBtn.addEventListener('click', function () { folderDialog(null); });
 
   // Déplacer vers…
   var moveDlg = document.getElementById('box-move-dialog'), moveList = [], moveTo = null, tree = [];
@@ -997,7 +1018,7 @@ vault_header($titleOf());
   var pickFiles = document.getElementById('box-pick-files'), pickDir = document.getElementById('box-pick-dir');
   function pick(kind) { (kind === 'dir' ? pickDir : pickFiles).click(); }
   var addMenu = document.querySelector('.box-add');
-  addMenu.querySelectorAll('[data-pick]').forEach(function (b) {
+  if (addMenu) addMenu.querySelectorAll('[data-pick]').forEach(function (b) {
     b.addEventListener('click', function () { addMenu.open = false; pick(b.getAttribute('data-pick')); });
   });
   pickFiles.addEventListener('change', function () {
@@ -1014,7 +1035,7 @@ vault_header($titleOf());
 
   // Glisser-déposer depuis l'ordinateur (fichiers ou dossiers entiers), n'importe où sur la page
   var zone = box.querySelector('[data-dropzone]'), dragDepth = 0;
-  function isExternal(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') !== -1 && !dragging; }
+  function isExternal(e) { return CAN_EDIT && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') !== -1 && !dragging; }
   document.addEventListener('dragenter', function (e) {
     if (dragging) return;
     if (!isExternal(e) || document.querySelector('dialog[open]')) return;
@@ -1032,6 +1053,10 @@ vault_header($titleOf());
     }
     if (isExternal(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
   });
+  if (!CAN_EDIT) {
+    document.addEventListener('dragover', function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') !== -1) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+    document.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault(); });
+  }
   document.addEventListener('drop', function (e) {
     if (dragging) {
       var t = internalTarget(e); clearDropMarks();
@@ -1316,7 +1341,7 @@ vault_header($titleOf());
   ['contextmenu', 'dragstart', 'copy'].forEach(function (t) { stage.addEventListener(t, function (e) { e.preventDefault(); }); });
 
   // Ajout demandé depuis le choix « Que voulez-vous faire ? » (vault/clients.php) : zone de dépôt mise en avant
-  if (/[?&]ajouter=1/.test(location.search)) {
+  if (CAN_EDIT && /[?&]ajouter=1/.test(location.search)) {
     history.replaceState({}, '', buildUrl({ ajouter: '' }));
     var empty = content.querySelector('[data-empty]');
     (empty || box).classList.add('is-highlight');

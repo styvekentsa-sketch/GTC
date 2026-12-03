@@ -9,9 +9,9 @@
  *            folder_id NULL = racine). Installées par db_install_box() (includes/db.php).
  *   Fichiers : KYC_STORAGE_DIR/boite/AAAA/MM/<aléatoire>.ext — hors web, comme les pièces KYC ; un dossier « sur documents »
  *            rangé dans la boîte (box_import_client) garde ses fichiers à leur place (seule la base change).
- *   Droits : rôles GTC-Vault (VAULT_ROLES) pour tout consulter, ranger, renommer, déplacer ; original téléchargeable par
- *            l'administration et la conformité ; suppression : administrateurs, ou l'auteur d'un dépôt dans les 24 h
- *            (erreur de dépôt). Chaque action est inscrite au journal de sécurité (audit_logs).
+ *   Droits (réglés par rôle dans vault/acces.php, includes/vault_access.php) : « box » consulter ; « box_edit » déposer,
+ *            classer, renommer, déplacer ; « box_download » télécharger l'original ; suppression : droit « delete », ou
+ *            l'auteur d'un dépôt dans les 24 h (erreur de dépôt). Chaque action est inscrite au journal de sécurité (audit_logs).
  */
 declare(strict_types=1);
 
@@ -23,8 +23,6 @@ const BOX_FILE_NAME_MAX = 200;                // nom affiché d'un fichier
 const BOX_DEPTH_MAX     = 10;                 // dossiers imbriqués
 const BOX_DELETE_GRACE  = 86400;              // l'auteur d'un dépôt peut le supprimer pendant 24 h
 const BOX_PER_PAGE      = 120;                // fichiers par page dans l'explorateur
-const BOX_DOWNLOAD_ROLES = ['admin', 'conformite'];
-
 /** Nature d'un document (mêmes libellés que le « Dossier sur documents », vault/entreprise-pieces.php). */
 const BOX_KINDS = [
     'facture'    => 'Facture',
@@ -245,17 +243,20 @@ function box_store_file(PDO $pdo, array $f, ?int $folderId, array $meta, int $us
     return [box_file_by_uuid($uuid), $dest];
 }
 
-/** Original téléchargeable ? (administration, conformité) */
+/** Original téléchargeable ? (droit « Télécharger les originaux », vault/acces.php) */
 function box_can_download(array $user): bool
 {
-    return in_array($user['role'] ?? '', BOX_DOWNLOAD_ROLES, true);
+    return vault_can('box_download', $user);
 }
 
-/** Suppression permise : administrateur, ou auteur du dépôt dans les 24 h. */
+/** Suppression permise : droit « Supprimer définitivement », ou auteur du dépôt dans les 24 h (avec « Déposer et classer »). */
 function box_can_delete_file(array $file, array $user): bool
 {
-    if (($user['role'] ?? '') === 'admin') {
+    if (vault_can('delete', $user)) {
         return true;
+    }
+    if (!vault_can('box_edit', $user)) {
+        return false;
     }
     $age = time() - (int) strtotime((string) $file['created_at']);
     return (int) $file['uploaded_by'] === (int) $user['id'] && $age >= 0 && $age < BOX_DELETE_GRACE;

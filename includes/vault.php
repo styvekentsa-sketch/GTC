@@ -118,14 +118,15 @@ function vault_csrf(): string
 }
 
 /**
- * Accès à GTC-Vault : session du Dashboard (même connexion, mêmes expirations) puis rôle VAULT_ROLES.
+ * Accès à GTC-Vault : session du Dashboard (même connexion, mêmes expirations) puis droit du rôle
+ * (includes/vault_access.php, réglé par l'administration dans vault/acces.php).
  * Sans session : page de connexion du Dashboard, puis retour sur la page demandée.
- * Rôle non autorisé : refus journalisé dans audit_logs.
+ * Droit manquant : refus journalisé dans audit_logs.
  * $api : false (page HTML), 'json' (Fetch) ou 'plain' (image, fichier).
- * $roles : rôles admis (par défaut VAULT_ROLES) ; la saisie d'un client depuis la caisse admet aussi les rôles
- *         des opérations (clients-nouveau.php en mode « caisse », capture-api.php), sans accès aux pièces.
+ * $need : droit exigé (par défaut « access »), ou liste de droits dont UN suffit — ex. ['cashdesk', 'create'] pour
+ *         la saisie d'un client depuis la caisse (clients-nouveau.php en mode « caisse », capture-api.php).
  */
-function vault_guard(string|false $api = false, ?array $roles = null): array
+function vault_guard(string|false $api = false, string|array $need = 'access'): array
 {
     auth_session_start();
     auth_send_headers();
@@ -139,8 +140,13 @@ function vault_guard(string|false $api = false, ?array $roles = null): array
         $next = 'vault/' . $page . (preg_match('/^[0-9a-f-]{36}$/', $uuid) ? '?uuid=' . $uuid : '');
         redirect('../login.php?next=' . rawurlencode($next));
     }
-    if (!in_array($user['role'] ?? '', $roles ?? VAULT_ROLES, true)) {
-        log_audit('access_denied', null, null, 'Accès refusé à ' . ($_SERVER['SCRIPT_NAME'] ?? '?') . ' (rôle « ' . ($user['role'] ?: 'aucun') . ' »)');
+    $allowed = false;
+    foreach ((array) $need as $perm) {
+        $allowed = $allowed || vault_can($perm, $user);
+    }
+    if (!$allowed) {
+        log_audit('access_denied', null, null, 'Accès refusé à ' . ($_SERVER['SCRIPT_NAME'] ?? '?') . ' (rôle « ' . ($user['role'] ?: 'aucun') . ' », droit requis : '
+            . implode(' ou ', array_map(fn ($p) => VAULT_PERMS[$p]['label'] ?? $p, (array) $need)) . ')');
         if ($api !== false) {
             vault_fail($api, 403, 'forbidden', 'Accès refusé.');
         }

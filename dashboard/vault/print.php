@@ -17,7 +17,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/vault.php';
 require_once __DIR__ . '/../../includes/letterhead.php';
 
-$user = vault_guard(($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? 'json' : false);
+$user = vault_guard(($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? 'json' : false, 'print');   // droit « Imprimer le dossier complet »
 
 // Document confidentiel : jamais en cache ; intégrable seulement par les pages du site (cadre d'impression de la fiche)
 header('Cache-Control: no-store, private, max-age=0');

@@ -15,7 +15,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../includes/vault.php';
 require_once __DIR__ . '/../../includes/commercial_invoices.php';   // passerelle facturation (includes/kyc_link.php)
 
-$user = vault_guard();   // connexion du Dashboard + rôle VAULT_ROLES
+$user = vault_guard();   // connexion du Dashboard + droit « Ouvrir le GTC-Vault » ; boutons selon les droits (vault/acces.php)
 
 // Page sensible : jamais en cache, jamais dans un cadre d'un autre site
 header('Cache-Control: no-store, private, max-age=0');
@@ -128,28 +128,33 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
 <div class="toolbar">
     <a href="vault/clients.php" id="back-link" class="btn btn--ghost no-print"><?= icon('arrow-left') ?> Répertoire KYC</a>
     <div class="toolbar__actions no-print">
-        <!-- Archiver / restaurer (rôles GTC-Vault), supprimer définitivement (administrateurs) : vault/client-action.php -->
+        <!-- Archiver / restaurer (droit « archive »), supprimer définitivement (droit « delete ») : vault/client-action.php -->
+        <?php if (vault_can('archive') || vault_can('delete')): ?>
         <form method="post" action="vault/client-action.php" class="inline-form">
             <?= csrf_field() ?>
             <input type="hidden" name="uuid" value="<?= h($client['uuid']) ?>">
             <input type="hidden" name="back" value="vault/client.php?uuid=<?= h($client['uuid']) ?>">
-            <?php if ($client['archived_at']): ?>
+            <?php if (!vault_can('archive')): ?>
+            <?php elseif ($client['archived_at']): ?>
                 <button type="submit" name="op" value="restore" class="btn btn--ghost" data-client-restore><?= icon('refresh') ?> Restaurer</button>
             <?php else: ?>
                 <button type="submit" name="op" value="archive" class="btn btn--ghost" data-client-archive
                         data-confirm="Archiver le dossier de <?= h($client['nom_complet']) ?> ?&#10;&#10;Il sera retiré du répertoire et de la recherche de la facturation, mais conservé intact et restaurable."><?= icon('archive') ?> Archiver</button>
             <?php endif; ?>
-            <?php if (is_admin()): ?>
+            <?php if (vault_can('delete')): ?>
                 <button type="submit" name="op" value="delete" class="btn btn--danger" data-client-delete
                         data-confirm="Supprimer DÉFINITIVEMENT le dossier de <?= h($client['nom_complet']) ?><?= $docs ? ' et ses ' . count($docs) . ' pièce' . (count($docs) > 1 ? 's' : '') . ' d\'identité' : '' ?> ?&#10;&#10;Cette action est irréversible. Pour retirer simplement le dossier du répertoire, préférez « Archiver »."><?= icon('trash') ?> Supprimer</button>
             <?php endif; ?>
         </form>
-        <a href="vault/clients-nouveau.php" class="btn btn--ghost"><?= icon('plus') ?> Nouveau dossier</a>
+        <?php endif; ?>
+        <?php if (vault_can('create')): ?><a href="vault/clients-nouveau.php" class="btn btn--ghost"><?= icon('plus') ?> Nouveau dossier</a><?php endif; ?>
+        <?php if (vault_can('print')): ?>
         <!-- Dossier complet imprimé (print.php : papier à en-tête, identité, pièces filigranées), impression journalisée -->
         <a href="vault/print.php?uuid=<?= h($client['uuid']) ?>" class="btn btn--primary" data-print-dossier target="_blank" rel="noopener">
             <span data-icon><?= icon('printer') ?></span><span class="vault-spin" data-spinner hidden aria-hidden="true"></span>
             <span data-label>Imprimer le dossier complet</span>
         </a>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -159,7 +164,7 @@ if ($client['review_status'] === 'pending'):
     $canBox = false;
     if ($fromPieces) {   // dossier « sur documents » qui n'est qu'une archive : peut rejoindre la Boîte à documents
         require_once __DIR__ . '/../../includes/vault_box.php';
-        $canBox = box_import_refusal($client) === null;
+        $canBox = vault_can('box_edit') && box_import_refusal($client) === null;
     } ?>
     <!-- Dossier provisoire créé depuis la caisse (dashboard/client-quick.php) : à compléter puis valider (double contrôle) -->
     <div class="alert alert--info vault-review" role="status" data-review-banner>
@@ -179,9 +184,11 @@ if ($client['review_status'] === 'pending'):
                 <button type="submit" name="op" value="to_box" class="btn btn--ghost btn--sm" data-client-to-box
                         data-confirm="Ranger « <?= h($client['nom_complet']) ?> » dans la Boîte à documents ?&#10;&#10;Ses documents y passent dans un dossier à son nom (téléphone, adresse et N° conservés dans la note du dossier). La fiche client est retirée du répertoire KYC."><?= icon('archive') ?> Ranger dans la Boîte</button>
             <?php endif; ?>
+            <?php if (vault_can('verify')): ?>
             <button type="submit" name="op" value="verify" class="btn btn--primary btn--sm" data-client-verify<?= $canVerify ? '' : ' disabled' ?>
                     data-confirm="Valider le dossier KYC de <?= h($client['nom_complet']) ?> ?&#10;&#10;Confirmez que les pièces correspondent à l'original présenté par le client."
                     title="<?= $missing ? 'Ajoutez d\'abord les pièces manquantes' : ($canVerify ? 'Valider le dossier' : 'Vous avez créé ce dossier : une autre personne doit le valider') ?>"><?= icon('check') ?> Valider le dossier</button>
+            <?php endif; ?>
         </form>
     </div>
 <?php elseif ($client['review_source'] && $client['reviewed_at']): ?>
@@ -203,7 +210,7 @@ if ($client['review_status'] === 'pending'):
             <!-- Photo de profil (recadrée dans la pièce d'identité) ou initiales -->
             <div class="vault-head__photo" id="photo" data-initials="<?= h($initials ?: '?') ?>">
                 <?= avatar_html($client, $initials, 'lg') ?>
-                <?php if ($photoDocs): ?>
+                <?php if ($photoDocs && vault_can('create')): ?>
                     <button type="button" class="vault-head__edit no-print" data-avatar-edit title="Photo de profil"
                             aria-label="<?= $client['avatar_path'] ? 'Modifier la photo de profil' : 'Définir la photo de profil' ?>"><?= vault_icon('camera') ?></button>
                 <?php endif; ?>
@@ -215,7 +222,7 @@ if ($client['review_status'] === 'pending'):
                     <?= $isCompany ? '<span class="badge badge--info" data-type-badge>Entreprise</span>' : '<span class="badge badge--success" data-type-badge>Particulier</span>' ?>
                 </div>
                 <p class="vault-head__meta">Dossier créé le <?= h($createdDay) ?> à <?= h($createdTime) ?> · Réf. <span class="vault-mono"><?= h($client['uuid']) ?></span></p>
-                <?php if ($photoDocs && !$client['avatar_path']): ?>
+                <?php if ($photoDocs && !$client['avatar_path'] && vault_can('create')): ?>
                     <button type="button" class="vault-head__photo-link no-print" data-avatar-edit>
                         <?= vault_icon('user') ?> Définir la photo de profil à partir de la pièce d'identité
                     </button>
@@ -287,6 +294,7 @@ if ($client['review_status'] === 'pending'):
             </ul>
         <?php endif; ?>
         <!-- Ajouter une pièce (compléter un dossier provisoire, renouveler une CNI expirée…) : vault/client-action.php -->
+        <?php if (vault_can('create')): ?>
         <details class="vault-add-doc no-print"<?= $client['review_status'] === 'pending' && $missing ? ' open' : '' ?> data-add-doc>
             <summary class="btn btn--ghost btn--sm"><?= icon('plus') ?> Ajouter une pièce</summary>
             <!-- Même dépôt que le formulaire de nouveau dossier : fichier du poste (clic ou glisser-déposer, scanner)
@@ -337,6 +345,7 @@ if ($client['review_status'] === 'pending'):
                 <button type="submit" class="btn btn--primary btn--sm vault-add-doc__submit" data-add-submit disabled><?= icon('save') ?> Enregistrer la pièce</button>
             </form>
         </details>
+        <?php endif; ?>
     </section>
     <!-- ==================== JOURNAL DES CONSULTATIONS ==================== -->
     <section class="panel no-print" aria-labelledby="audit-title">
