@@ -7,24 +7,23 @@
  * (garde `if (!defined('GTC_NAME'))`), ce fichier est donc la source de vérité.
  */
 
-define('GTC_NAME', 'Global Trading Corporation');
+// Coordonnées de l'entreprise : elles se modifient dans le Dashboard (Paramètres → Entreprise & facturation) et
+// s'appliquent partout : site public (en-tête, pied de page, Contact, pages légales, boutons WhatsApp, données Google),
+// reçus, factures, courriers, e-mails. Les constantes GTC_NAME, GTC_PHONE, GTC_EMAIL, GTC_ADDRESS… sont définies
+// par includes/company.php (fin de ce fichier) à partir de ces réglages. Les valeurs ci-dessous ne servent qu'en secours
+// (base de données indisponible, réglage jamais renseigné).
+const GTC_COMPANY_DEFAULTS = [
+    'company_name'     => 'Global Trading Corporation',
+    'company_phone'    => '+237 233 43 13 22',
+    'company_phone2'   => '+237 673 66 00 00',   // ligne du secrétariat
+    'company_whatsapp' => '+237 673 66 00 00',   // numéro de tous les boutons WhatsApp du site
+    'company_email'    => 'gtc8181@gmail.com',   // affiché, et destinataire du formulaire de contact
+    'company_address'  => '1.229 Paul Soppo Priso, Douala',
+    'company_website'  => 'globaltradingcorporation.net',
+    'company_niu'      => 'M061912787291Z',      // Numéro d'Identifiant Unique / N° de contribuable (impôts)
+];
 
-// Téléphones
-define('GTC_PHONE', '+237 233 43 13 22');
-define('GTC_PHONE_LINK', '+237233431322');
-define('GTC_PHONE_2', '+237 673 66 00 00');      // ligne du secrétariat (page Contact du site d'origine)
-define('GTC_PHONE_2_LINK', '+237673660000');
-
-// WhatsApp : format international, sans "+" ni espaces (utilisé par tous les boutons WhatsApp du site).
-define('GTC_WHATSAPP', '237673660000');
-define('GTC_WHATSAPP_DISPLAY', '+237 673 66 00 00');
-
-// E-mail (affichage + destinataire du formulaire de contact)
-define('GTC_EMAIL', 'gtc8181@gmail.com');
-
-// Adresse
-define('GTC_ADDRESS', '1.229 Paul Soppo Priso, Douala');
-define('GTC_ADDRESS_SHORT', 'Douala - Rue Soppo Priso, Cameroun');
+// Plan d'accès (page Contact) : lieu recherché sur Google Maps
 define('GTC_MAPS_QUERY', 'Douala-cameroun, Bonapriso, carrefour ancien chococho');
 
 // Réseaux sociaux : renseignez l'adresse complète de chaque page (ex. https://www.facebook.com/votrepage).
@@ -39,8 +38,6 @@ const GTC_SOCIAL = [
     'twitter'   => 'https://x.com/GLOBALTRADINGC9',
 ];
 
-// Site web (affiché sur les factures)
-define('GTC_WEBSITE', 'globaltradingcorporation.net');
 
 // Référencement (includes/seo.php) : adresse canonique du site, sans barre finale.
 define('GTC_SITE_URL', 'https://globaltradingcorporation.net');
@@ -63,7 +60,6 @@ define('GTC_VAULT_URL', 'vault/clients.php');
 // Mentions légales des factures : à compléter avec les numéros officiels de l'entreprise.
 // Laissés vides, ils ne sont pas affichés.
 define('GTC_RCCM', 'RC/DLA/2019/B/2990');    // Registre du Commerce et du Crédit Mobilier
-define('GTC_NIU', 'M061912787291Z');         // Numéro d'Identifiant Unique / N° de contribuable (impôts)
 define('GTC_CNPS', '356-0014221-000-E');     // N° matricule CNPS (employeur)
 
 // En-tête officiel des factures commerciales (dashboard/print-commercial-invoice.php), d'après les documents de la société
@@ -125,3 +121,6 @@ function gtc_is_open(?DateTimeInterface $now = null): bool
     return ($day <= 5 && $minutes >= 8 * 60 && $minutes < 17 * 60 + 30)
         || ($day === 6 && $minutes >= 9 * 60 && $minutes < 14 * 60);
 }
+
+// Coordonnées de l'entreprise (Paramètres du Dashboard) : GTC_NAME, GTC_PHONE, GTC_EMAIL, GTC_ADDRESS, GTC_WHATSAPP…
+require_once __DIR__ . '/company.php';

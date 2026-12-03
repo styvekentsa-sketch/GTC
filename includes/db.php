@@ -483,6 +483,7 @@ const DEFAULT_SETTINGS = [
     'company_address'    => 'Rue Paul Soppo Priso, Douala',
     'company_phone'      => '+237 233 43 13 22',
     'company_phone2'     => '+237 673 66 00 00',
+    'company_whatsapp'   => '+237 673 66 00 00',   // boutons WhatsApp du site public (includes/company.php)
     'company_email'      => 'gtc8181@gmail.com',
     'company_website'    => 'globaltradingcorporation.net',
     'company_logo'       => '',

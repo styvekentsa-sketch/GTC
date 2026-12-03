@@ -67,8 +67,8 @@ include __DIR__ . '/includes/hero.php';
             <article class="card contact-card">
                 <span class="card__icon"><?= icon('pin') ?></span>
                 <h2 class="contact-card__title">Adresse physique</h2>
-                <p class="contact-card__value"><?= e(GTC_ADDRESS_SHORT) ?></p>
-                <p class="contact-card__meta">1.229 Paul Soppo Priso</p>
+                <p class="contact-card__value"><?= e(GTC_ADDRESS) ?></p>
+                <p class="contact-card__meta">Cameroun</p>
             </article>
 
             <article class="card contact-card">
@@ -217,8 +217,8 @@ include __DIR__ . '/includes/hero.php';
                 <li>
                     <span class="map-panel__icon"><?= icon('pin') ?></span>
                     <span>
-                        <strong><?= e(GTC_ADDRESS_SHORT) ?></strong>
-                        <small>1.229 Paul Soppo Priso</small>
+                        <strong><?= e(GTC_ADDRESS) ?></strong>
+                        <small>Cameroun</small>
                     </span>
                 </li>
                 <li>

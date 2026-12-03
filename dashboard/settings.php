@@ -211,6 +211,7 @@ if (is_post()) {
             'company_address' => [post('company_address'), 5, 200],
             'company_phone'   => [post('company_phone'), 6, 50],
             'company_phone2'  => [post('company_phone2'), 0, 50],
+            'company_whatsapp' => [post('company_whatsapp'), 0, 50],
             'company_email'   => [mb_strtolower(post('company_email')), 0, 150],
             'company_website' => [preg_replace('#^https?://#i', '', post('company_website')), 0, 150],
             'company_niu'     => [strtoupper(preg_replace('/\s+/', '', post('company_niu'))), 0, 20],
@@ -221,7 +222,7 @@ if (is_post()) {
                 $errors[$key] = 'Valeur invalide (' . ($min ? "{$min} à " : 'au plus ') . "{$max} caractères).";
             }
         }
-        foreach (['company_phone', 'company_phone2'] as $key) {
+        foreach (['company_phone', 'company_phone2', 'company_whatsapp'] as $key) {
             if ($fields[$key][0] !== '' && !preg_match('/^[0-9+().\s-]{6,50}$/', $fields[$key][0])) {
                 $errors[$key] = 'Numéro de téléphone invalide.';
             }
@@ -254,9 +255,14 @@ if (is_post()) {
                 delete_logo($oldLogo);
                 $values['company_logo'] = '';
             }
+            // Champs réellement modifiés (journal d'activité)
+            $labels = ['company_name' => 'raison sociale', 'company_address' => 'adresse', 'company_phone' => 'téléphone principal',
+                       'company_phone2' => 'téléphone secondaire', 'company_whatsapp' => 'WhatsApp', 'company_email' => 'e-mail',
+                       'company_website' => 'site web', 'company_niu' => 'NIU', 'company_logo' => 'logo'];
+            $changed = array_values(array_intersect_key($labels, array_filter($values, fn ($v, $k) => (string) $v !== setting($k), ARRAY_FILTER_USE_BOTH)));
             settings_save($values);
-            activity_log('update', 'settings', null, "Coordonnées de l'entreprise");
-            flash('success', 'Coordonnées de l\'entreprise enregistrées : elles figurent désormais sur les reçus de caisse.');
+            activity_log('update', 'settings', null, "Coordonnées de l'entreprise", $changed ? ['modifié' => implode(', ', $changed)] : []);
+            flash('success', 'Coordonnées de l\'entreprise enregistrées : elles sont à jour partout (site public, reçus, factures, courriers).');
             redirect('settings.php#entreprise');
         }
     }
@@ -717,8 +723,14 @@ dash_header('Paramètres', 'settings', ['assets/css/avatar-editor.css']);
             <input type="hidden" name="MAX_FILE_SIZE" value="<?= LOGO_MAX_BYTES ?>">
             <header class="panel__head">
                 <h2 class="panel__title">Coordonnées de l'agence</h2>
-                <span class="cell-sub">Reprises automatiquement sur les reçus de caisse imprimés</span>
+                <span class="cell-sub">Une seule source pour tout le site</span>
             </header>
+            <div class="alert alert--info company-sync">
+                <?= icon('globe') ?>
+                <p><strong>Ces coordonnées s'appliquent partout, dès l'enregistrement :</strong> site public (en-tête, pied de page, page Contact,
+                    pages légales, boutons WhatsApp, fiche Google), reçus de caisse, factures, courriers et e-mails.
+                    L'e-mail est aussi l'adresse qui reçoit les messages du formulaire de contact.</p>
+            </div>
             <div class="form-grid form-grid--2">
                 <div class="field">
                     <label for="c-name">Raison sociale *</label>
@@ -739,6 +751,12 @@ dash_header('Paramètres', 'settings', ['assets/css/avatar-editor.css']);
                     <label for="c-phone2">Téléphone secondaire</label>
                     <input id="c-phone2" name="company_phone2" type="tel" maxlength="50" value="<?= $val('company_phone2', $s['company_phone2']) ?>"<?= $inv('company_phone2') ?>>
                     <?= $err('company_phone2') ?>
+                </div>
+                <div class="field">
+                    <label for="c-whatsapp">Numéro WhatsApp</label>
+                    <input id="c-whatsapp" name="company_whatsapp" type="tel" maxlength="50" placeholder="+237 6XX XX XX XX" value="<?= $val('company_whatsapp', $s['company_whatsapp'] ?? '') ?>"<?= $inv('company_whatsapp') ?>>
+                    <small class="field__hint">Numéro de tous les boutons « Écrire sur WhatsApp » du site.</small>
+                    <?= $err('company_whatsapp') ?>
                 </div>
                 <div class="field">
                     <label for="c-email">E-mail</label>

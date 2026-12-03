@@ -119,7 +119,7 @@ function seo_business(): array
         'knowsLanguage' => 'fr',
         'address'     => [
             '@type'           => 'PostalAddress',
-            'streetAddress'   => '1.229 Rue Paul Soppo Priso, Bonapriso',
+            'streetAddress'   => GTC_ADDRESS,   // Paramètres du Dashboard (includes/company.php)
             'addressLocality' => 'Douala',
             'addressRegion'   => 'Littoral',
             'addressCountry'  => 'CM',

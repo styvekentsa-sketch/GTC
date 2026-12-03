@@ -3075,3 +3075,8 @@ a.stat--link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
 @media print {
   .toasts { display: none; }
 }
+
+/* Paramètres → Entreprise : les coordonnées s'appliquent partout (includes/company.php) */
+.alert--info { background: var(--blue-soft); color: var(--blue-dark); }
+.company-sync { margin-bottom: 1.25rem; }
+.company-sync .icon { flex-shrink: 0; }
