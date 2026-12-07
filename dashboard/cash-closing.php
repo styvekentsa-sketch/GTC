@@ -77,7 +77,7 @@ function closing_compute(string $date, string $next): array
     ksort($currencies);
     ksort($methods);
     // Empreinte : identifiant, montants et statut de chaque reçu de la journée (détecte ajouts, modifications, suppressions)
-    $fingerprint = hash('sha256', implode('|', array_map(fn ($r) => implode(':', [$r['id'], $r['amount_given'], $r['amount_received'], $r['fees'], $r['status'], $r['source_currency'], $r['target_currency']]), $rows)));
+    $fingerprint = closing_fingerprint($rows);   // includes/cash_reminder.php (même calcul que le rappel de clôture)
     return compact('rows', 'currencies', 'methods', 'operations', 'excluded', 'paid', 'fingerprint');
 }
 
@@ -105,12 +105,21 @@ if (is_post()) {
         }
         activity_log('closing', 'cash', null, 'Caisse du ' . fdate($date) . ($closing ? ' (nouvelle validation)' : ''),
             ['reçus payés' => $data['paid']] + $summary + ($note !== '' ? ['note' => $note] : []));
-        flash('success', 'Caisse du ' . fdate($date) . ' clôturée : ' . $data['paid'] . ' reçu' . ($data['paid'] > 1 ? 's' : '') . ' payé' . ($data['paid'] > 1 ? 's' : '') . '.');
+        $done = 'Caisse du ' . fdate($date) . ' clôturée : ' . $data['paid'] . ' reçu' . ($data['paid'] > 1 ? 's' : '') . ' payé' . ($data['paid'] > 1 ? 's' : '') . '.';
+        // Autres journées passées encore à clôturer : on enchaîne sur la plus ancienne
+        $left = array_values(array_filter(closing_pending(), fn ($p) => $p['date'] !== $date));
+        if ($left) {
+            flash('success', $done . ' Il reste ' . count($left) . ' journée' . (count($left) > 1 ? 's' : '') . ' à clôturer : voici le ' . fdate($left[0]['date']) . '.');
+            redirect('cash-closing.php?date=' . $left[0]['date']);
+        }
+        flash('success', $done . (closing_reminder_enabled() && $date < $today ? ' Toutes les journées passées sont clôturées.' : ''));
         redirect('cash-closing.php?date=' . $date);
     }
 }
 
 $changed  = $closing && !hash_equals($closing['fingerprint'], $data['fingerprint']);
+// Rappel de clôture : autres journées passées à clôturer (affichées en haut de la page)
+$otherPending = $canClose && closing_reminder_enabled() ? array_values(array_filter(closing_pending(), fn ($p) => $p['date'] !== $date)) : [];
 $history  = db_all('SELECT closing_date, receipts_count, closed_by_name, closed_at FROM cash_closings ORDER BY closing_date DESC LIMIT 10');
 $company  = settings_all();
 $name     = $company['company_name'] ?: GTC_NAME;
@@ -157,6 +166,20 @@ dash_header('Clôture de caisse', 'closing');
         <?php endif; ?>
     </div>
 </header>
+
+<?php if ($otherPending): ?>
+    <section class="closing-pending no-print" aria-label="Autres journées à clôturer">
+        <p class="closing-pending__title"><?= icon('clock') ?> <?= count($otherPending) === 1 ? 'Une autre journée est à clôturer' : count($otherPending) . ' autres journées sont à clôturer' ?></p>
+        <ul class="closing-pending__list">
+            <?php foreach ($otherPending as $p): ?>
+                <li><a href="cash-closing.php?date=<?= e($p['date']) ?>" class="closing-pending__day closing-pending__day--<?= e($p['state']) ?>">
+                    <strong><?= e(fdate($p['date'])) ?></strong>
+                    <small><?= $p['state'] === 'changed' ? 'modifiée après clôture' : $p['paid'] . ' reçu' . ($p['paid'] > 1 ? 's' : '') . ' payé' . ($p['paid'] > 1 ? 's' : '') ?></small>
+                </a></li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+<?php endif; ?>
 
 <?php if ($changed): ?>
     <div class="alert alert--warning no-print" role="alert"><?= icon('alert') ?>

@@ -283,6 +283,30 @@ if (is_post()) {
         }
     }
 
+    // ----- Rappel de clôture de caisse (admin) : includes/cash_reminder.php -----
+    if ($op === 'closing') {
+        $canCompany || deny();
+        $tab = 'taux';
+        $since = post('closing_reminder_since');
+        $sinceDt = DateTimeImmutable::createFromFormat('!Y-m-d', $since);
+        if (!$sinceDt || $sinceDt->format('Y-m-d') !== $since || $since > date('Y-m-d')) {
+            $errors['closing_reminder_since'] = 'Date invalide (aujourd\'hui au plus tard).';
+        }
+        if (!$errors) {
+            $values = ['closing_reminder' => isset($_POST['closing_reminder']) ? '1' : '0',
+                       'closing_required' => isset($_POST['closing_required']) ? '1' : '0',
+                       'closing_reminder_since' => $since];
+            settings_save($values);
+            activity_log('update', 'settings', null, 'Rappel de clôture de caisse', [
+                'rappel' => $values['closing_reminder'] === '1' ? 'activé' : 'désactivé',
+                'clôture obligatoire' => $values['closing_required'] === '1' ? 'oui' : 'non',
+                'à partir du' => fdate($since),
+            ]);
+            flash('success', 'Rappel de clôture de caisse enregistré.');
+            redirect('settings.php#taux');
+        }
+    }
+
     // ----- Tarifs du calculateur de fret du site (admin) -----
     if ($op === 'freight') {
         $canCompany || deny();
@@ -840,7 +864,38 @@ dash_header('Paramètres', 'settings', ['assets/css/avatar-editor.css']);
             <div class="form-actions"><button type="submit" class="btn btn--primary"><?= icon('check') ?> Enregistrer</button></div>
         </form>
 
-        <?php if ($canCompany): ?>
+        <?php if ($canCompany): $closingLeft = closing_reminder_enabled() ? closing_pending() : []; ?>
+        <!-- Rappel de clôture de caisse (includes/cash_reminder.php) -->
+        <form method="post" class="panel form closing-settings" id="cloture" novalidate>
+            <?= csrf_field() ?>
+            <input type="hidden" name="op" value="closing">
+            <header class="panel__head">
+                <h2 class="panel__title">Clôture de caisse</h2>
+                <?php if ($closingLeft): ?>
+                    <a href="cash-closing.php?date=<?= e($closingLeft[0]['date']) ?>" class="badge badge--warning"><?= count($closingLeft) ?> journée<?= count($closingLeft) > 1 ? 's' : '' ?> à clôturer</a>
+                <?php elseif (closing_reminder_enabled()): ?>
+                    <span class="badge badge--success"><?= icon('check') ?> Toutes les journées sont clôturées</span>
+                <?php endif; ?>
+            </header>
+            <p class="page-intro">Quand une journée passée a des reçus de caisse mais n'a pas été clôturée, le Dashboard le signale dès sa réouverture :
+                une fenêtre « Caisse non clôturée », puis un bandeau sur chaque page jusqu'à la clôture. Concerne les administrateurs et les caissiers.</p>
+            <label class="check closing-settings__opt">
+                <input type="checkbox" name="closing_reminder" value="1"<?= setting('closing_reminder', '1') !== '0' ? ' checked' : '' ?>>
+                <span><strong>Rappeler les journées non clôturées</strong><small>Fenêtre à chaque ouverture du Dashboard et bandeau sur les pages.</small></span>
+            </label>
+            <label class="check closing-settings__opt">
+                <input type="checkbox" name="closing_required" value="1"<?= setting('closing_required', '0') === '1' ? ' checked' : '' ?>>
+                <span><strong>Exiger la clôture avant de saisir de nouveaux reçus</strong><small>Les caissiers ne peuvent pas émettre de reçu tant que la caisse d'un jour passé n'est pas clôturée. Un administrateur peut toujours continuer.</small></span>
+            </label>
+            <div class="field closing-settings__since">
+                <label for="cl-since">Vérifier les journées à partir du</label>
+                <input type="date" id="cl-since" name="closing_reminder_since" max="<?= e(date('Y-m-d')) ?>" value="<?= e(setting('closing_reminder_since') ?: date('Y-m-d', strtotime('-7 days'))) ?>"<?= $inv('closing_reminder_since') ?>>
+                <small class="field__hint">Les journées plus anciennes ne sont pas réclamées (au plus <?= CLOSING_LOOKBACK_MAX ?> jours en arrière).</small>
+                <?= $err('closing_reminder_since') ?>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn--primary"><?= icon('check') ?> Enregistrer</button></div>
+        </form>
+
         <form method="post" class="panel form" novalidate>
             <?= csrf_field() ?>
             <input type="hidden" name="op" value="freight">

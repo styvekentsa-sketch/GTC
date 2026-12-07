@@ -3080,3 +3080,124 @@ a.stat--link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
 .alert--info { background: var(--blue-soft); color: var(--blue-dark); }
 .company-sync { margin-bottom: 1.25rem; }
 .company-sync .icon { flex-shrink: 0; }
+
+/* ==========================================================================
+   Rappel de clôture de caisse (includes/cash_reminder.php)
+   ========================================================================== */
+/* Bandeau en haut des pages, jusqu'à la clôture */
+.closing-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem 0.625rem 0.625rem;
+  border: 1px solid #F3C9A8;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #FFF4EC, #FFFAF6);
+  color: #7C2D12;
+  font-size: 0.875rem;
+}
+.closing-bar__icon { display: grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; background: var(--red); color: #fff; }
+.closing-bar__icon .icon { width: 18px; height: 18px; }
+.closing-bar p { flex: 1; min-width: 0; margin: 0; line-height: 1.4; }
+.closing-bar strong { color: #7C2D12; }
+.closing-bar__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+  padding: 0.4375rem 0.875rem;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color var(--t), transform var(--t);
+}
+.closing-bar__cta .icon { width: 14px; height: 14px; }
+.closing-bar__cta:hover { background: #9A3412; color: #fff; transform: translateX(2px); }
+
+/* Fenêtre « Caisse non clôturée » à la réouverture du Dashboard */
+.closing-dialog {
+  width: min(520px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 30px 70px -20px rgba(15, 23, 42, 0.5);
+}
+.closing-dialog::backdrop { background: rgba(15, 23, 42, 0.55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.closing-dialog[open] { animation: closing-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+@keyframes closing-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+.closing-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.5rem 1.5rem 1.125rem;
+  background: linear-gradient(180deg, #FFF4EC, var(--surface));
+}
+.closing-dialog__icon { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 14px; background: var(--red); color: #fff; box-shadow: 0 10px 22px -10px rgba(194, 65, 12, 0.8); }
+.closing-dialog__icon .icon { width: 24px; height: 24px; }
+.closing-dialog__head h2 { margin: 0 0 0.375rem; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; color: var(--anthracite); }
+.closing-dialog__head p { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--text-muted); }
+.closing-dialog__days { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0 1.5rem; list-style: none; }
+.closing-dialog__days li { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0.625rem 0.625rem 0.875rem; border: 1px solid var(--line); border-radius: 12px; }
+.closing-dialog__day { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.closing-dialog__day strong { font-size: 0.875rem; color: var(--anthracite); }
+.closing-dialog__day small { font-size: 0.75rem; color: var(--text-muted); }
+.closing-dialog__days .badge { flex-shrink: 0; }
+.closing-dialog__go { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 9px; color: var(--text-muted); transition: background-color var(--t), color var(--t); }
+.closing-dialog__go:hover { background: var(--surface-hi); color: var(--red); }
+.closing-dialog__go .icon { width: 16px; height: 16px; }
+.closing-dialog__more { justify-content: center; border-style: dashed !important; font-size: 0.8125rem; color: var(--text-muted); }
+.closing-dialog__strict { display: flex; align-items: flex-start; gap: 0.5rem; margin: 1rem 1.5rem 0; padding: 0.75rem 0.875rem; border-radius: 12px; background: var(--red-soft); color: #9A3412; font-size: 0.8125rem; font-weight: 600; line-height: 1.45; }
+.closing-dialog__strict .icon { flex-shrink: 0; width: 16px; height: 16px; margin-top: 1px; }
+.closing-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.625rem; padding: 1.25rem 1.5rem 1.5rem; }
+.closing-dialog__actions form { margin: 0; }
+
+/* Page de clôture : autres journées à clôturer */
+.closing-pending { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem 1rem; padding: 0.75rem 1rem; border: 1px solid #F3C9A8; border-radius: 14px; background: #FFF8F3; }
+.closing-pending__title { display: inline-flex; align-items: center; gap: 0.4375rem; margin: 0; font-size: 0.8125rem; font-weight: 700; color: #7C2D12; }
+.closing-pending__title .icon { width: 16px; height: 16px; }
+.closing-pending__list { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.closing-pending__day { display: inline-flex; flex-direction: column; padding: 0.3125rem 0.75rem; border: 1px solid #F3C9A8; border-radius: 10px; background: var(--surface); line-height: 1.25; transition: border-color var(--t), transform var(--t); }
+.closing-pending__day strong { font-size: 0.8125rem; color: var(--anthracite); }
+.closing-pending__day small { font-size: 0.6875rem; color: var(--text-muted); }
+.closing-pending__day--changed { border-color: #F5B7A0; }
+.closing-pending__day:hover { border-color: var(--red); transform: translateY(-1px); }
+
+/* Reçus : saisie bloquée (clôture obligatoire) */
+.closing-block { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 2.5rem 1.5rem; text-align: center; }
+.closing-block__icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--red-soft); color: var(--red); }
+.closing-block__icon .icon { width: 30px; height: 30px; }
+.closing-block h2 { margin: 0; font-size: 1.25rem; font-weight: 800; color: var(--anthracite); }
+.closing-block p { max-width: 560px; margin: 0; color: var(--text-muted); }
+.closing-block__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.625rem; margin-top: 0.5rem; }
+
+/* Paramètres : options du rappel */
+.closing-settings__opt { align-items: flex-start; margin-bottom: 0.875rem; }
+.closing-settings__opt input { flex-shrink: 0; margin-top: 0.1875rem; }
+.closing-settings__opt span { display: flex; flex-direction: column; gap: 0.125rem; }
+.closing-settings__opt small { font-size: 0.8125rem; font-weight: 400; color: var(--text-muted); }
+.closing-settings__since { max-width: 320px; }
+.closing-settings .panel__head a.badge:hover { text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .closing-bar { flex-wrap: wrap; }
+  .closing-bar__cta { width: 100%; justify-content: center; }
+  .closing-dialog__head { padding: 1.25rem 1.125rem 1rem; }
+  .closing-dialog__days { padding: 0 1.125rem; }
+  .closing-dialog__days li { flex-wrap: wrap; }
+  .closing-dialog__actions { padding: 1rem 1.125rem 1.25rem; }
+  .closing-dialog__actions .btn, .closing-dialog__actions form { flex: 1; }
+  .closing-dialog__actions form .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .closing-dialog[open] { animation: none; }
+}
+@media print {
+  .closing-bar, .closing-dialog, .closing-pending { display: none !important; }
+}

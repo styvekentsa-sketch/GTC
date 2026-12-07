@@ -560,6 +560,11 @@
     }
   }
   document.querySelectorAll('[data-autohide]').forEach(autohide);
+  // Fenêtres à ouvrir dès l'affichage (ex. « Caisse non clôturée », includes/cash_reminder.php)
+  document.querySelectorAll('dialog[data-open-on-load]').forEach(function (dlg) {
+    if (typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  });
   document.addEventListener('click', function (e) {
     var close = e.target.closest('[data-toast-close]');
     if (close) hideAlert(close.closest('.toast'));

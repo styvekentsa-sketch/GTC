@@ -50,6 +50,7 @@ const MESSAGE_ROLES = ['admin', 'secretaire'];
  */
 const VAULT_ROLES = ['admin', 'conformite', 'agent'];   // rôles d'origine ; les droits réels sont réglés dans vault/acces.php
 
+require_once __DIR__ . '/cash_reminder.php';  // rappel « Caisse non clôturée » (fenêtre à la réouverture, bandeau)
 require_once __DIR__ . '/vault_access.php';   // vault_can() : droits GTC-Vault par rôle, réglés par l'administration
 
 /**
@@ -730,6 +731,7 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
     </div>
 
     <main class="dash-content" id="contenu">
+        <?= $embed ? '' : closing_reminder_html($user, $active, !$hub) ?>
         <?php foreach ($inline as $f): ?>
             <div class="alert alert--<?= e($f['type']) ?>" role="status" data-autohide>
                 <?= icon($f['type'] === 'success' ? 'check' : 'alert') ?>

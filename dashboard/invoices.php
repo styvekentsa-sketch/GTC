@@ -229,12 +229,19 @@ function invoice_input(): array
 
 $errors = [];
 $form   = null;
+// Option « Clôture obligatoire » (Paramètres) : pas de nouveau reçu tant qu'une journée passée n'est pas clôturée
+// (includes/cash_reminder.php) ; un administrateur peut passer outre.
+$closingBlock = closing_required() && ($user['role'] ?? '') !== 'admin' ? closing_pending() : [];
 
 if (is_post()) {
     csrf_verify();
     $op = post('op');
 
     if ($op === 'save') {
+        if ($closingBlock) {
+            flash('error', 'Clôturez d\'abord la caisse du ' . fdate($closingBlock[0]['date']) . ' : la saisie de nouveaux reçus est bloquée jusque-là.');
+            redirect('cash-closing.php?date=' . $closingBlock[0]['date']);
+        }
         [$form, $errors] = invoice_input();
 
         if (!$errors) {
@@ -664,6 +671,20 @@ dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
     <div class="alert alert--success" role="status"><?= icon('calc') ?><p>Reçu pré-rempli depuis le simulateur : complétez les informations du client puis enregistrez.</p></div>
 <?php endif; ?>
 
+<?php if ($closingBlock): $cb = $closingBlock[0]; ?>
+<!-- ==================== SAISIE BLOQUÉE : CLÔTURE OBLIGATOIRE ==================== -->
+<section class="panel closing-block" role="alert">
+    <span class="closing-block__icon"><?= icon('lock') ?></span>
+    <h2>Clôturez d'abord la caisse du <?= e(closing_day_label($cb['date'])) ?></h2>
+    <p>Une journée passée n'a pas été clôturée<?= count($closingBlock) > 1 ? ' (' . count($closingBlock) . ' journées au total)' : '' ?>.
+        Vérifiez la caisse physique et validez la clôture : la saisie des reçus reprendra aussitôt.</p>
+    <div class="closing-block__actions">
+        <a href="cash-closing.php?date=<?= e($cb['date']) ?>" class="btn btn--primary btn--lg"><?= icon('check') ?> Clôturer la caisse du <?= e(fdate($cb['date'])) ?></a>
+        <a href="invoices.php?action=list" class="btn btn--ghost btn--lg">Consulter les reçus</a>
+    </div>
+    <p class="help-text">Règle fixée par l'administration (Paramètres → Taux &amp; commissions → Clôture de caisse).</p>
+</section>
+<?php else: ?>
 <!-- ==================== SAISIE RAPIDE ==================== -->
 <form method="post" class="panel form invoice-form" id="invoice-form" novalidate
       data-rates="<?= e(json_encode(company_rates_js())) ?>"
@@ -871,6 +892,7 @@ dash_header('Reçus de caisse', 'invoices', ['assets/css/kyc-link.css']);
         <button type="submit" class="btn btn--primary btn--lg"><?= icon('printer') ?> Enregistrer &amp; Imprimer le reçu</button>
     </div>
 </form>
+<?php endif; ?>
 
 <!-- ==================== 10 DERNIÈRES TRANSACTIONS ==================== -->
 <section class="panel">
