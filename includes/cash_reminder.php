@@ -10,13 +10,16 @@
  *                           (les administrateurs peuvent passer outre) ; '0' (défaut) : simple rappel
  *   closing_reminder_since  date à partir de laquelle les journées sont vérifiées (posée à J-7 à la première
  *                           vérification : l'historique d'avant l'activation n'est pas réclamé)
- * Concernés : administrateurs et caissiers (les seuls rôles qui valident une clôture).
- * Fenêtre : une fois par session (à chaque réouverture du Dashboard) ; bandeau : sur toutes les pages.
+ * Concernés : tous les comptes qui utilisent la caisse (administrateurs, caissiers, agents). Seuls les administrateurs et
+ * les caissiers valident une clôture : un agent est invité à les prévenir.
+ * Fenêtre : à CHAQUE page, pour chaque compte, tant que la journée n'est pas clôturée (« Fermer » ne la masque que
+ * pour la page en cours) ; bandeau : sur toutes les pages.
  */
 
 require_once __DIR__ . '/settings.php';
 
-const CLOSING_ROLES = ['admin', 'caissier'];
+const CLOSING_ROLES = ['admin', 'caissier', 'agent'];   // voient le rappel
+const CLOSING_VALIDATORS = ['admin', 'caissier'];       // valident la clôture (dashboard/cash-closing.php)
 const CLOSING_LOOKBACK_MAX = 90;   // jours vérifiés au plus (une journée plus ancienne n'est plus réclamée)
 
 /**
@@ -117,7 +120,7 @@ function closing_day_label(string $date): string
 }
 
 /**
- * Fenêtre « Caisse non clôturée » (une fois par session) et bandeau (chaque page), à placer dans dash_header().
+ * Fenêtre « Caisse non clôturée » et bandeau, sur chaque page tant que la clôture n'est pas faite (dash_header()).
  * $active : page en cours ('closing' : pas de fenêtre ni de bandeau, la page affiche sa propre liste) ;
  * $bar : false sur le Hub (les journées à clôturer y figurent dans « À traiter »).
  */
@@ -130,11 +133,9 @@ function closing_reminder_html(?array $user, string $active, bool $bar = true): 
     $first = $pending[0];
     $n = count($pending);
     $strict = closing_required();
-    // Fenêtre : à la première page de chaque session (réouverture du Dashboard), puis « Plus tard » la masque
-    $prompt = empty($_SESSION['closing_prompted']);
-    if ($prompt && session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['closing_prompted'] = time();
-    }
+    // Fenêtre à chaque page : ignorée, elle revient à la page suivante, jusqu'à la clôture
+    $prompt = true;
+    $canValidate = in_array($user['role'] ?? '', CLOSING_VALIDATORS, true);
     $url = 'cash-closing.php?date=' . $first['date'];
     ob_start(); ?>
     <?php if ($bar): ?>
@@ -148,7 +149,7 @@ function closing_reminder_html(?array $user, string $active, bool $bar = true): 
             <?php endif; ?>
             <?= $strict && ($user['role'] ?? '') !== 'admin' ? 'La saisie de nouveaux reçus est bloquée jusqu\'à la clôture.' : '' ?>
         </p>
-        <a href="<?= e($url) ?>" class="closing-bar__cta">Clôturer<?= $n > 1 ? ' le ' . e(fdate($first['date'])) : '' ?><?= icon('arrow') ?></a>
+        <a href="<?= e($url) ?>" class="closing-bar__cta"><?= $canValidate ? 'Clôturer' . ($n > 1 ? ' le ' . e(fdate($first['date'])) : '') : 'Voir la caisse' ?><?= icon('arrow') ?></a>
     </div>
     <?php endif; ?>
     <?php if ($prompt): ?>
@@ -161,7 +162,9 @@ function closing_reminder_html(?array $user, string $active, bool $bar = true): 
                     <?= $n === 1
                         ? 'La journée du ' . e(closing_day_label($first['date'])) . ($first['state'] === 'changed' ? ' a été modifiée après sa clôture.' : ' n\'a pas été clôturée.')
                         : 'Ces journées ont des reçus de caisse, mais leur clôture n\'a pas été validée.' ?>
-                    Vérifiez la caisse physique puis validez la clôture avant de commencer la journée.
+                    <?= $canValidate
+                        ? 'Vérifiez la caisse physique puis validez la clôture avant de commencer la journée.'
+                        : 'Prévenez un caissier ou un administrateur : eux seuls peuvent valider la clôture.' ?>
                 </p>
             </div>
         </div>
@@ -181,9 +184,14 @@ function closing_reminder_html(?array $user, string $active, bool $bar = true): 
                 ? 'La saisie des reçus est bloquée pour les caissiers jusqu\'à la clôture (en tant qu\'administrateur, vous pouvez continuer).'
                 : 'La saisie de nouveaux reçus est bloquée jusqu\'à la clôture.' ?></p>
         <?php endif; ?>
+        <p class="closing-dialog__note"><?= icon('bell') ?> Ce rappel s'affichera à chaque page tant que la caisse ne sera pas clôturée.</p>
         <div class="closing-dialog__actions">
-            <form method="dialog"><button type="submit" class="btn btn--ghost">Plus tard</button></form>
-            <a href="<?= e($url) ?>" class="btn btn--primary"><?= icon('check') ?> Clôturer <?= $n > 1 ? 'le ' . e(fdate($first['date'])) : 'maintenant' ?></a>
+            <form method="dialog"><button type="submit" class="btn btn--ghost">Fermer pour l'instant</button></form>
+            <?php if ($canValidate): ?>
+                <a href="<?= e($url) ?>" class="btn btn--primary"><?= icon('check') ?> Clôturer <?= $n > 1 ? 'le ' . e(fdate($first['date'])) : 'maintenant' ?></a>
+            <?php else: ?>
+                <a href="<?= e($url) ?>" class="btn btn--primary"><?= icon('eye') ?> Voir la caisse du <?= e(fdate($first['date'])) ?></a>
+            <?php endif; ?>
         </div>
     </dialog>
     <?php endif;

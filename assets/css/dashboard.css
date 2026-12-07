@@ -3119,6 +3119,7 @@ a.stat--link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
 
 /* Fenêtre « Caisse non clôturée » à la réouverture du Dashboard */
 .closing-dialog {
+  margin: auto;   /* centrée à l'écran (la remise à zéro des marges du Dashboard annule le centrage natif) */
   width: min(520px, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   padding: 0;
@@ -3201,3 +3202,6 @@ a.stat--link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px
 @media print {
   .closing-bar, .closing-dialog, .closing-pending { display: none !important; }
 }
+.closing-dialog__note { display: flex; align-items: center; gap: 0.4375rem; margin: 1rem 1.5rem 0; font-size: 0.75rem; color: var(--text-muted); }
+.closing-dialog__note .icon { flex-shrink: 0; width: 14px; height: 14px; }
+@media (max-width: 640px) { .closing-dialog__note { margin-inline: 1.125rem; } }

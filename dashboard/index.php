@@ -178,7 +178,8 @@ if (closing_reminder_for($user)) {
     $cp = closing_pending();
     $alerts[] = ['tone' => 'red', 'icon' => 'wallet', 'href' => 'cash-closing.php?date=' . $cp[0]['date'],
                  'text' => count($cp) === 1 ? 'Caisse du ' . fdate($cp[0]['date']) . ($cp[0]['state'] === 'changed' ? ' modifiée après clôture' : ' non clôturée')
-                                            : count($cp) . ' journées de caisse à clôturer', 'cta' => 'Clôturer'];
+                                            : count($cp) . ' journées de caisse à clôturer',
+                 'cta' => in_array($user['role'], CLOSING_VALIDATORS, true) ? 'Clôturer' : 'Voir la caisse'];
 }
 if ($stats['overdue']) {
     $alerts[] = ['tone' => 'red', 'icon' => 'clock', 'href' => 'invoices.php?action=list',

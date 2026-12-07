@@ -878,10 +878,10 @@ dash_header('Paramètres', 'settings', ['assets/css/avatar-editor.css']);
                 <?php endif; ?>
             </header>
             <p class="page-intro">Quand une journée passée a des reçus de caisse mais n'a pas été clôturée, le Dashboard le signale dès sa réouverture :
-                une fenêtre « Caisse non clôturée », puis un bandeau sur chaque page jusqu'à la clôture. Concerne les administrateurs et les caissiers.</p>
+                une fenêtre « Caisse non clôturée » qui revient à chaque page, pour chaque compte (administrateurs, caissiers, agents), jusqu'à la clôture. Seuls les administrateurs et les caissiers peuvent la valider.</p>
             <label class="check closing-settings__opt">
                 <input type="checkbox" name="closing_reminder" value="1"<?= setting('closing_reminder', '1') !== '0' ? ' checked' : '' ?>>
-                <span><strong>Rappeler les journées non clôturées</strong><small>Fenêtre à chaque ouverture du Dashboard et bandeau sur les pages.</small></span>
+                <span><strong>Rappeler les journées non clôturées</strong><small>Fenêtre et bandeau sur chaque page, jusqu'à la clôture.</small></span>
             </label>
             <label class="check closing-settings__opt">
                 <input type="checkbox" name="closing_required" value="1"<?= setting('closing_required', '0') === '1' ? ' checked' : '' ?>>
