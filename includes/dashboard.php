@@ -774,13 +774,13 @@ function gs_palette_html(): string
         return '';
     }
     ob_start(); ?>
-<div class="gs-palette" data-gs-palette hidden>
+<div class="gs-palette" data-gs-palette data-gs-user="<?= (int) (current_user()['id'] ?? 0) ?>" hidden>
     <div class="gs-dialog" role="dialog" aria-modal="true" aria-labelledby="gs-palette-title">
         <h2 class="visually-hidden" id="gs-palette-title">Recherche globale</h2>
         <div class="gs-field gs-field--palette" data-gs-field>
             <span class="gs-field__icon" aria-hidden="true"><?= icon('search') ?></span>
             <input type="search" id="gs-palette-input" data-gs-input autocomplete="off" spellcheck="false" maxlength="80"
-                   placeholder="Client, N° de reçu ou de facture, téléphone, N° CNI, colis…"
+                   placeholder="Client, N° de reçu ou de facture, téléphone, colis, document de la Boîte…"
                    role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="gs-palette-results" aria-label="Recherche globale">
             <button type="button" class="gs-field__esc" data-gs-close aria-label="Fermer la recherche"><kbd data-gs-close>Échap</kbd><span class="gs-field__close" data-gs-close>Fermer</span></button>
         </div>

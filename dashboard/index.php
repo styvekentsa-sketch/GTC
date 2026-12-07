@@ -234,13 +234,13 @@ dash_header('Accueil', 'index');
         </div>
     </div>
 
-    <!-- Recherche globale (assets/js/global-search.js) : clients GTC-Vault, reçus, factures, colis, modules -->
-    <div class="gs-hub hx-search" data-gs-inline role="search">
+    <!-- Recherche globale (assets/js/global-search.js) : clients GTC-Vault, reçus, factures, colis, Boîte à documents, modules -->
+    <div class="gs-hub hx-search" data-gs-inline data-gs-user="<?= (int) $user['id'] ?>" role="search">
         <div class="gs-field gs-field--hub" data-gs-field>
             <span class="gs-field__icon" aria-hidden="true"><?= icon('search') ?></span>
             <label class="visually-hidden" for="gs-hub-input">Recherche globale</label>
             <input type="search" id="gs-hub-input" data-gs-input autocomplete="off" spellcheck="false" maxlength="80"
-                   placeholder="Rechercher un client, un reçu, une facture, un colis…"
+                   placeholder="Rechercher un client, un reçu, une facture, un colis, un document…"
                    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gs-hub-results">
             <kbd class="gs-field__kbd" data-gs-kbd aria-hidden="true">Ctrl K</kbd>
         </div>

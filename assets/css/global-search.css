@@ -105,6 +105,36 @@ html.gs-lock { overflow: hidden; }
 .gs-group__icon--commercial { background: var(--green-soft); color: var(--green-ink); }
 .gs-group__icon--shipments  { background: #FCE7F3; color: #9C006D; }
 .gs-group__icon--modules    { background: var(--surface-hi); color: var(--anthracite); }
+.gs-group__icon--box        { background: #FFF4E0; color: #9A5B00; }
+.gs-group__icon--recent     { background: var(--surface-hi); color: var(--text-muted); }
+
+/* Nombre de résultats, N° exact */
+.gs-summary { margin: 0.25rem 0.75rem 0.125rem; font-size: 0.75rem; color: var(--text-muted); }
+.gs-exact {
+  margin-left: 0.25rem; padding: 0.0625rem 0.5rem; border-radius: 999px; background: var(--green-soft);
+  font-size: 0.6875rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--green-ink);
+}
+
+/* Recherches récentes */
+.gs-recent__clear {
+  margin-left: auto; padding: 0.125rem 0.5rem; border: 0; border-radius: 6px; background: none; cursor: pointer;
+  font: inherit; font-size: 0.75rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--blue-dark);
+}
+.gs-recent__clear:hover, .gs-recent__clear:focus-visible { background: var(--blue-soft); }
+.gs-recent__row { position: relative; }
+.gs-recent__row .gs-item { padding-right: 2.75rem; }
+.gs-item--recent .gs-item__icon { width: 30px; height: 30px; }
+.gs-item--recent .gs-item__icon svg { width: 15px; height: 15px; }
+.gs-item--recent .gs-item__title { font-weight: 500; }
+.gs-recent__del {
+  position: absolute; top: 50%; right: 0.5rem; display: inline-grid; place-items: center; width: 28px; height: 28px;
+  border: 0; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; transform: translateY(-50%);
+  opacity: 0; transition: opacity 0.15s ease, background 0.15s ease;
+}
+.gs-recent__del svg { width: 14px; height: 14px; }
+.gs-recent__row:hover .gs-recent__del, .gs-recent__del:focus-visible, .gs-item[aria-selected="true"] + .gs-recent__del { opacity: 1; }
+.gs-recent__del:hover { background: var(--surface-hi); color: var(--red); }
+@media (hover: none) { .gs-recent__del { opacity: 1; } }
 
 .gs-item {
   display: flex; align-items: center; gap: 0.75rem; padding: 0.5625rem 0.75rem;

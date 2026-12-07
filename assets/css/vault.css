@@ -683,6 +683,10 @@ a.box-crumb:hover { background: var(--surface-hi); color: var(--blue); }
 .box-item.is-selected { border-color: var(--vault); background: #F7F7FE; box-shadow: 0 0 0 1px var(--vault); }
 .box-item.is-drop { border-color: var(--vault); background: var(--vault-soft); box-shadow: 0 0 0 2px var(--vault); }
 .box-item.is-dragging { opacity: 0.45; }
+/* Document ouvert depuis la recherche globale (?voir=) : repéré dans la liste */
+.box-item.is-found { border-color: var(--vault); box-shadow: 0 0 0 3px var(--vault-line); animation: box-found 0.9s ease 2; }
+@keyframes box-found { 50% { box-shadow: 0 0 0 6px var(--vault-soft); } }
+@media (prefers-reduced-motion: reduce) { .box-item.is-found { animation: none; } }
 .box-item__main { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 0.625rem; min-width: 0; padding: 1.125rem 0.75rem 0.875rem; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
 .box-item__main:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; border-radius: var(--radius-sm); }
 .box-item__icon { display: grid; place-items: center; width: 56px; height: 56px; flex-shrink: 0; border-radius: 14px; }

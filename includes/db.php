@@ -78,13 +78,30 @@ function db_connect(): PDO
         if (!is_dir($dir)) {
             mkdir($dir, 0750, true);
         }
-        $conn = new PDO('sqlite:' . DB_SQLITE_PATH, null, null, $options);
+        $conn = class_exists('Pdo\Sqlite') ? PDO::connect('sqlite:' . DB_SQLITE_PATH, null, null, $options)   // PHP 8.4+ : Pdo\Sqlite
+                                           : new PDO('sqlite:' . DB_SQLITE_PATH, null, null, $options);
         $conn->exec('PRAGMA foreign_keys = ON');
         $conn->exec('PRAGMA journal_mode = WAL');
+        // gtc_fold(x) : minuscules sans accents, pour une recherche « recu » = « Reçu » comme sous MySQL (utf8mb4_unicode_ci)
+        $fold = fn ($v) => $v === null ? null : db_fold((string) $v);
+        if ($conn instanceof Pdo\Sqlite) {   // PHP 8.4+ (PDO::sqliteCreateFunction est déprécié depuis 8.5)
+            $conn->createFunction('gtc_fold', $fold, 1, Pdo\Sqlite::DETERMINISTIC);
+        } else {
+            $conn->sqliteCreateFunction('gtc_fold', $fold, 1, PDO::SQLITE_DETERMINISTIC);
+        }
     }
 
     db_ensure_schema($conn);
     return $pdo = $conn;
+}
+
+/** Texte en minuscules, sans accents (« Étienne Reçu » → « etienne recu ») : comparaisons de recherche. */
+function db_fold(string $s): string
+{
+    static $map = ['à' => 'a', 'â' => 'a', 'ä' => 'a', 'á' => 'a', 'ã' => 'a', 'å' => 'a', 'ç' => 'c', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+                   'î' => 'i', 'ï' => 'i', 'í' => 'i', 'ì' => 'i', 'ô' => 'o', 'ö' => 'o', 'ó' => 'o', 'ò' => 'o', 'õ' => 'o', 'ù' => 'u', 'û' => 'u',
+                   'ü' => 'u', 'ú' => 'u', 'ÿ' => 'y', 'ñ' => 'n', 'œ' => 'oe', 'æ' => 'ae'];
+    return strtr(mb_strtolower($s, 'UTF-8'), $map);
 }
 
 /** Date/heure courante au format SQL (fuseau Africa/Douala). */

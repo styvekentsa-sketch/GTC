@@ -343,6 +343,18 @@ if ($partial) {
     exit;
 }
 
+// ---------- Document à ouvrir dès l'arrivée (?voir=<uuid> : résultat de la recherche globale du Dashboard) ----------
+$voir = null;
+if (preg_match('/^[0-9a-f-]{36}$/', (string) ($_GET['voir'] ?? '')) && ($vf = box_file_by_uuid((string) $_GET['voir']))) {
+    $voir = [
+        'uuid'   => $vf['uuid'],
+        'name'   => $vf['nom'],
+        'nature' => (string) $vf['nature'],
+        'info'   => box_type_label($vf['mime_type']) . ' · ' . vault_size((int) $vf['taille_fichier']),
+        'where'  => box_path_label($vf['folder_id'] === null ? null : (int) $vf['folder_id']) ?: 'Racine de la boîte',
+    ];
+}
+
 $csrf = vault_csrf();
 vault_header($titleOf());
 ?>
@@ -709,6 +721,7 @@ vault_header($titleOf());
   var AGENT = <?= json_encode($user['name'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
   var KINDS = <?= json_encode(BOX_KINDS, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
   var API = 'vault/boite-api.php';
+  var VOIR = <?= json_encode($voir, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;   // ?voir=<uuid> : aperçu ouvert à l'arrivée
   var CAN_EDIT = <?= $canEdit ? 'true' : 'false' ?>;   // droit « Déposer et classer » (vault/acces.php)
   var CAN_COMPRESS = <?= $canCompress ? 'true' : 'false' ?>;   // droit « Compresser les documents rangés »
   var UPLOAD_CAP = 150 * 1048576;   // avec la compression : un fichier plus lourd que la limite peut passer une fois allégé
@@ -1668,6 +1681,24 @@ vault_header($titleOf());
   dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
   dialog.addEventListener('close', function () { reset(); loading.hidden = true; if (opener && document.contains(opener)) opener.focus(); });
   ['contextmenu', 'dragstart', 'copy'].forEach(function (t) { stage.addEventListener(t, function (e) { e.preventDefault(); }); });
+
+  // Document demandé par la recherche globale (?voir=<uuid>) : repéré dans la liste et ouvert en aperçu
+  if (/[?&]voir=/.test(location.search)) {
+    history.replaceState({}, '', buildUrl({ voir: '' }));
+    if (VOIR) {
+      var found = content.querySelector('.box-item[data-type="file"][data-uuid="' + VOIR.uuid + '"]');
+      if (found) {
+        found.scrollIntoView({ block: 'center' });
+        found.classList.add('is-found');
+        setTimeout(function () { found.classList.remove('is-found'); }, 2600);
+      } else {   // fichier hors de la page affichée (pagination) : aperçu ouvert quand même
+        found = document.createElement('li');
+        [['uuid', VOIR.uuid], ['name', VOIR.name], ['nature', VOIR.nature], ['info', VOIR.info], ['where', VOIR.where]]
+          .forEach(function (a) { found.setAttribute('data-' + a[0], a[1]); });
+      }
+      view(found);
+    }
+  }
 
   // Ajout demandé depuis le choix « Que voulez-vous faire ? » (vault/clients.php) : zone de dépôt mise en avant
   if (CAN_EDIT && /[?&]ajouter=1/.test(location.search)) {
