@@ -46,3 +46,5 @@
   .sdrive-feed__text { grid-column: 2 / -1; }
   .sdrive-feed__time { grid-column: 2; }
 }
+.sdrive-box-count { margin: 0; font-size: 0.875rem; color: var(--text-muted); }
+.sdrive-box-count strong { font-size: 1.125rem; color: var(--anthracite); font-variant-numeric: tabular-nums; }

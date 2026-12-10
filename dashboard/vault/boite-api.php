@@ -30,6 +30,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');   // réponse JSON ou fichier : aucun message PHP ne doit s'y glisser
 
 require_once __DIR__ . '/../../includes/vault_box.php';
+require_once __DIR__ . '/../../includes/sdrive_box.php';   // copie automatique dans S-Drive (sdrive_on_box)
 
 $op = (string) ($_REQUEST['op'] ?? '');
 $user = vault_guard($op === 'download' ? 'plain' : 'json', 'box');   // droit « Consulter la Boîte à documents » (vault/acces.php)
@@ -230,6 +231,7 @@ switch ($op) {
         vault_audit('box_file_add', null, null, $user['name'] . ' a rangé « ' . $row['nom'] . ' » dans la Boîte à documents'
             . ($folder ? ' (' . box_path_label((int) $folder['id']) . ')' : '') . ' — fichier #' . $row['id']
             . ($origine ? ', compressé : ' . vault_size($origine[0]) . ' → ' . vault_size((int) $f['size']) : ''));
+        sdrive_on_box('upload', [(int) $row['id']]);
         box_json(['ok' => true, 'file' => ['uuid' => $row['uuid'], 'nom' => $row['nom'], 'nature' => $row['nature']]]);
 
     // ---------- Compression d'un fichier déjà rangé : la version allégée remplace l'original ----------
@@ -279,6 +281,7 @@ switch ($op) {
         box_unlink((string) $file['chemin_fichier']);
         vault_audit('box_compress_file', null, null, $user['name'] . ' a compressé « ' . $file['nom'] . ' » : ' . vault_size($oldSize) . ' → ' . vault_size((int) $f['size'])
             . ' (Boîte à documents, fichier #' . $file['id'] . ', original remplacé)');
+        sdrive_on_box('upload', [(int) $file['id']]);   // copie S-Drive remplacée par la version allégée
         box_json(['ok' => true, 'before' => $oldSize, 'after' => (int) $f['size']]);
 
     case 'compress_done':
@@ -334,6 +337,7 @@ switch ($op) {
             ->execute([$final, box_opt((string) ($_POST['note'] ?? ''), 500), $now, (int) $folder['id']]);
         if ($final !== $folder['nom']) {
             vault_audit('box_edit', null, null, $user['name'] . ' a renommé le dossier « ' . $folder['nom'] . ' » en « ' . $final . ' » (Boîte à documents)');
+            sdrive_on_box('folders', [], [(int) $folder['id']]);   // ses fichiers suivent dans S-Drive
         }
         box_json(['ok' => true, 'nom' => $final]);
 
@@ -365,6 +369,9 @@ switch ($op) {
         $pdo->prepare('UPDATE box_files SET nom = ?, nature = ?, date_document = ?, tiers = ?, note = ?, updated_at = ? WHERE id = ?')
             ->execute([$name, $nature, $date, box_opt((string) ($_POST['tiers'] ?? ''), 150), box_opt((string) ($_POST['note'] ?? ''), 500), $now, (int) $file['id']]);
         vault_audit('box_edit', null, null, $user['name'] . ' a modifié « ' . $name . ' » (Boîte à documents, fichier #' . $file['id'] . ')');
+        if ($name !== $file['nom']) {
+            sdrive_on_box('upload', [(int) $file['id']]);   // nom changé : nouvel emplacement dans S-Drive
+        }
         box_json(['ok' => true]);
 
     case 'set_kind':
@@ -388,6 +395,7 @@ switch ($op) {
             box_error('Aucun élément sélectionné.');
         }
         $movedFolders = 0;
+        $movedFolderIds = [];
         $pdo->beginTransaction();
         try {
             foreach ($folders as $fu) {
@@ -405,6 +413,7 @@ switch ($op) {
                     ->execute([$toId, box_unique_folder_name($toId, $f['nom'], (int) $f['id']), $now, (int) $f['id']]);
                 box_folders_map(true);
                 $movedFolders++;
+                $movedFolderIds[] = (int) $f['id'];
             }
             $movedFiles = 0;
             if ($files) {
@@ -424,6 +433,8 @@ switch ($op) {
         }
         $parts = array_filter([$movedFiles ? $movedFiles . ' fichier' . ($movedFiles > 1 ? 's' : '') : '', $movedFolders ? $movedFolders . ' dossier' . ($movedFolders > 1 ? 's' : '') : '']);
         if ($parts) {
+            $fileIds = $files ? array_column(db_all('SELECT id FROM box_files WHERE uuid IN (' . implode(',', array_fill(0, count($files), '?')) . ')', $files), 'id') : [];
+            sdrive_on_box('upload', $fileIds, $movedFolderIds);   // nouvel emplacement dans S-Drive
             vault_audit('box_move', null, null, $user['name'] . ' a déplacé ' . implode(' et ', $parts) . ' vers « ' . ($toId ? box_path_label($toId) : 'Boîte à documents (racine)') . ' »');
         }
         box_json(['ok' => true, 'files' => $movedFiles, 'folders' => $movedFolders]);
@@ -447,6 +458,7 @@ switch ($op) {
         foreach ($rows as $r) {
             $removed += box_unlink((string) $r['chemin_fichier']) ? 1 : 0;
         }
+        sdrive_on_box('delete', array_map('intval', array_column($rows, 'id')));   // retirés de S-Drive aussi (corbeille, 30 jours)
         $names = array_slice(array_column($rows, 'nom'), 0, 5);
         vault_audit('box_delete', null, null, $user['name'] . ' a supprimé ' . count($rows) . ' fichier' . (count($rows) > 1 ? 's' : '') . ' de la Boîte à documents : '
             . implode(', ', array_map(fn ($n) => '« ' . $n . ' »', $names)) . (count($rows) > 5 ? '…' : ''));
@@ -490,6 +502,7 @@ switch ($op) {
             } catch (Throwable $e) {
                 error_log('[GTC-Vault boîte] S-Drive : ' . $e->getMessage());
             }
+            sdrive_on_box('folders', [], [(int) $res['folder']['id']]);   // documents du dossier copiés dans S-Drive
             $done[] = ['nom' => $res['folder']['nom'], 'uuid' => $res['folder']['uuid'], 'files' => $res['files']];
         }
         box_json(['ok' => (bool) $done || !$skipped, 'done' => $done, 'skipped' => $skipped,

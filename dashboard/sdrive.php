@@ -9,6 +9,7 @@
 require_once __DIR__ . '/../includes/dashboard.php';
 require_once __DIR__ . '/../includes/sdrive.php';
 require_once __DIR__ . '/../includes/sdrive_vault.php';   // dossiers KYC, archives chiffrées
+require_once __DIR__ . '/../includes/sdrive_box.php';     // fichiers de la Boîte à documents
 
 $user = require_login();
 require_role('admin');
@@ -68,6 +69,23 @@ if (is_post()) {
                 $vaultPassword = sdrive_secret('sdrive_vault_secret');
             }
             break;
+        case 'box_on':
+            settings_save(['sdrive_box' => '1', 'sdrive_box_seeded' => '1']);
+            $n = sdrive_box_queue_all();
+            sdrive_flush_after_response();
+            activity_log('update', 'sdrive', null, 'Copie de la Boîte à documents dans S-Drive activée', ['fichiers' => $n]);
+            flash('success', 'La Boîte à documents est copiée dans S-Drive' . ($n ? ' : ' . $n . ' fichier' . ($n > 1 ? 's' : '') . ' en cours d\'envoi.' : '.'));
+            break;
+        case 'box_off':
+            settings_save(['sdrive_box' => '0']);
+            $n = isset($_POST['remove']) ? sdrive_box_remove_all() : 0;
+            if (!isset($_POST['remove'])) {   // envois en attente abandonnés, copies déjà faites conservées
+                db_query("DELETE FROM sdrive_outbox WHERE kind = 'document' AND type = 'document.upload' AND entity = 'box_file' AND status IN ('pending', 'failed')");
+            }
+            sdrive_flush_after_response();
+            activity_log('update', 'sdrive', null, 'Copie de la Boîte à documents dans S-Drive désactivée', ['retirés de S-Drive' => $n]);
+            flash('success', 'La Boîte à documents n\'est plus copiée.' . (isset($_POST['remove']) ? ' ' . $n . ' fichier' . ($n > 1 ? 's' : '') . ' en cours de retrait (corbeille S-Drive, 30 jours).' : ' Les copies déjà déposées restent dans S-Drive.'));
+            break;
         case 'connect':
             try {
                 $r = sdrive_connect((string) ($_POST['code'] ?? ''));
@@ -123,6 +141,11 @@ $n    = sdrive_numbers();
 $vaultOn    = sdrive_vault_enabled();
 $vaultCount = (int) db_value("SELECT COUNT(*) FROM sdrive_documents WHERE entity = 'kyc_client' AND status = 'synced'");
 $vaultTotal = (int) db_value('SELECT COUNT(*) FROM clients');
+if ($connected && sdrive_box_seed() > 0) {   // première visite après la mise à jour : les fichiers déjà rangés partent
+    sdrive_flush_after_response();
+}
+$boxOn = sdrive_box_enabled();
+$boxN  = sdrive_box_numbers();
 $cron = '* * * * *  php ' . str_replace('\\', '/', (string) realpath(__DIR__ . '/../tools/sdrive-sync.php'));
 
 dash_header('S-Drive', 'sdrive', ['assets/css/sdrive.css']);
@@ -236,6 +259,25 @@ dash_header('S-Drive', 'sdrive', ['assets/css/sdrive.css']);
                         <label class="check"><input type="checkbox" name="remove" value="1"> <span>Retirer aussi les archives de S-Drive</span></label>
                         <button class="btn btn--ghost btn--block" data-confirm="Arrêter la transmission de GTC-Vault ?"><?= icon('x') ?> <?= $vaultOn ? 'Arrêter la transmission' : 'Appliquer' ?></button>
                     </form>
+                <?php endif; ?>
+            </section>
+
+            <section class="panel sdrive-tools" id="boite">
+                <header class="panel__head"><h2 class="panel__title">Boîte à documents</h2>
+                    <?php if ($boxOn): ?><span class="badge badge--success">Copie automatique</span><?php else: ?><span class="badge badge--muted">Non copiée</span><?php endif; ?></header>
+                <?php if ($boxOn): ?>
+                    <p class="cell-sub">Chaque fichier rangé dans la boîte est copié dans « <?= e(SDRIVE_BOX_FOLDER) ?> », avec les mêmes dossiers. Renommé, déplacé ou compressé : la copie suit. Supprimé : la copie part à la corbeille de S-Drive.</p>
+                    <p class="sdrive-box-count"><strong><?= $boxN['synced'] ?></strong> fichier<?= $boxN['synced'] > 1 ? 's' : '' ?> sur <?= $boxN['total'] ?> dans S-Drive<?php if ($boxN['pending']): ?> · <?= $boxN['pending'] ?> en cours d'envoi<?php endif; ?></p>
+                    <form method="post">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="op" value="box_off">
+                        <label class="check"><input type="checkbox" name="remove" value="1"> <span>Retirer aussi les copies de S-Drive</span></label>
+                        <button class="btn btn--ghost btn--block" data-confirm="Arrêter la copie de la Boîte à documents dans S-Drive ?"><?= icon('x') ?> Arrêter la copie</button>
+                    </form>
+                <?php else: ?>
+                    <p class="cell-sub">Les <?= $boxN['total'] ?> fichier<?= $boxN['total'] > 1 ? 's' : '' ?> de la boîte ne sont pas copiés dans S-Drive.</p>
+                    <form method="post"><?= csrf_field() ?><input type="hidden" name="op" value="box_on">
+                        <button class="btn btn--primary btn--block"><?= icon('cloud') ?> Copier la Boîte dans S-Drive</button></form>
                 <?php endif; ?>
             </section>
 

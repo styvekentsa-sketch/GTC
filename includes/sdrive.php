@@ -12,6 +12,7 @@
  * (AES-256-GCM, clé hors base : cloud_encrypt(), includes/cloud_backup.php).
  *
  * GTC-Vault : dossiers KYC déposés en archives chiffrées, seulement si l'option est activée (includes/sdrive_vault.php).
+ * Boîte à documents : chaque fichier rangé est copié tel quel, même arborescence (includes/sdrive_box.php, option activée par défaut).
  * Jamais transmis : comptes, sessions, messages du site, adresses IP.
  * Documentation de l'API : S-Drive, docs/API-INTEGRATIONS.md.
  */
@@ -283,6 +284,11 @@ function sdrive_queue_document(string $entity, int $id): bool
         if (!sdrive_vault_enabled()) {
             return false;
         }
+    } elseif ($entity === 'box_file') {
+        require_once __DIR__ . '/sdrive_box.php';
+        if (!sdrive_box_enabled()) {
+            return false;
+        }
     } elseif (!isset(SDRIVE_DOCUMENTS[$entity]) || sdrive_setting('sdrive_documents', '1') !== '1') {
         return false;
     }
@@ -321,6 +327,8 @@ function sdrive_queue_missing(): int
     if (sdrive_vault_enabled()) {
         $n += sdrive_vault_queue_all(false);
     }
+    require_once __DIR__ . '/sdrive_box.php';
+    $n += sdrive_box_queue_all();   // fichiers de la Boîte à documents (si l'option est cochée)
     return $n;
 }
 
@@ -464,8 +472,16 @@ function sdrive_send_document(array $row, array &$r): bool
         return sdrive_send_delete($row, $r);
     }
     $kyc = $row['entity'] === 'kyc_client';
+    $box = $row['entity'] === 'box_file';
     try {
-        if ($kyc) {
+        if ($box) {
+            require_once __DIR__ . '/sdrive_box.php';
+            if (!sdrive_box_enabled()) {   // option décochée entre-temps
+                sdrive_mark_sent([$row], 'copie de la Boîte à documents désactivée');
+                return true;
+            }
+            $doc = sdrive_box_file((int) $row['entity_id']);
+        } elseif ($kyc) {
             require_once __DIR__ . '/sdrive_vault.php';
             if (!sdrive_vault_enabled()) {   // option désactivée entre-temps
                 sdrive_mark_sent([$row], 'transmission de GTC-Vault désactivée');
@@ -476,7 +492,7 @@ function sdrive_send_document(array $row, array &$r): bool
             $doc = sdrive_document_pdf((string) $row['entity'], (int) $row['entity_id']);
         }
     } catch (Throwable $e) {
-        sdrive_mark_failed([$row], new SdriveException(($kyc ? 'archive impossible à produire : ' : 'PDF impossible à produire : ') . $e->getMessage(), 400));
+        sdrive_mark_failed([$row], new SdriveException(($kyc ? 'archive impossible à produire : ' : ($box ? 'fichier de la boîte : ' : 'PDF impossible à produire : ')) . $e->getMessage(), 400));
         $r['failed']++;
         return true;
     }
@@ -485,8 +501,9 @@ function sdrive_send_document(array $row, array &$r): bool
         return true;
     }
     $known = db_one('SELECT * FROM sdrive_documents WHERE entity = ? AND entity_id = ?', [$row['entity'], $row['entity_id']]);
-    // Un document déjà déposé garde son emplacement (même renommé ou rangé ailleurs dans S-Drive)
-    $path = $known['remote_path'] ?? $doc['path'];
+    // Un document déjà déposé garde son emplacement (même renommé ou rangé ailleurs dans S-Drive) ;
+    // sauf un fichier de la Boîte : son emplacement suit la boîte (renommé ou déplacé dans GTC-Vault)
+    $path = $box ? $doc['path'] : ($known['remote_path'] ?? $doc['path']);
     try {
         $f = sdrive_api('PUT', '/files?path=' . rawurlencode($path), ['body' => $doc['pdf'], 'timeout' => 120]);
         if (($f['size'] ?? -1) !== strlen($doc['pdf'])) {
@@ -505,6 +522,22 @@ function sdrive_send_document(array $row, array &$r): bool
         // Dossier KYC supprimé pendant l'envoi : il ne doit pas rester dans S-Drive
         if ($kyc && !db_value('SELECT 1 FROM clients WHERE id = ?', [$row['entity_id']])) {
             sdrive_queue_delete('kyc_client', (int) $row['entity_id']);
+        }
+        if ($box) {
+            // Fichier renommé ou déplacé dans la boîte : l'ancienne copie part à la corbeille de S-Drive
+            if ($known && $known['remote_path'] !== $path) {
+                try {
+                    sdrive_api('DELETE', '/files?path=' . rawurlencode((string) $known['remote_path']), ['timeout' => 20]);
+                } catch (SdriveException $e) {
+                    if ($e->status !== 404) {
+                        error_log('[GTC S-Drive] ancienne copie non retirée (' . $known['remote_path'] . ') : ' . $e->getMessage());
+                    }
+                }
+            }
+            // Fichier supprimé de la boîte pendant l'envoi : il ne doit pas rester dans S-Drive
+            if (!db_value('SELECT 1 FROM box_files WHERE id = ?', [$row['entity_id']])) {
+                sdrive_queue_delete('box_file', (int) $row['entity_id']);
+            }
         }
         return true;
     } catch (SdriveException $e) {
@@ -786,9 +819,12 @@ function sdrive_feed(int $limit = 40): array
         $title = (string) ($p['title'] ?? '');
         if ($r['kind'] === 'document') {
             $title = $title !== '' ? $title : (ACTIVITY_ENTITIES[$r['entity']] ?? $r['entity']) . ' n° ' . $r['entity_id'];
-            $what  = $r['entity'] === 'kyc_client' ? 'Archive chiffrée' : 'PDF';
+            $what  = match ($r['entity']) { 'kyc_client' => 'Archive chiffrée', 'box_file' => 'Fichier', default => 'PDF' };
+            if ($r['entity'] === 'box_file' && ($p['title'] ?? '') === '') {
+                $title = 'Boîte : ' . (string) (db_value('SELECT nom FROM box_files WHERE id = ?', [$r['entity_id']]) ?? 'fichier n° ' . $r['entity_id']);
+            }
             $title = ($r['type'] === 'document.delete' ? ($r['status'] === 'sent' ? 'Retiré de S-Drive' : 'À retirer de S-Drive')
-                : $what . ($r['status'] === 'sent' ? ($what === 'PDF' ? ' déposé' : ' déposée') : ' à déposer')) . ' · ' . $title;
+                : $what . ($r['status'] === 'sent' ? ($what === 'Archive chiffrée' ? ' déposée' : ' déposé') : ' à déposer')) . ' · ' . $title;
         }
         $out[] = [
             'id' => 'o' . $r['id'], 'dir' => 'out', 'at' => $r['sent_at'] ?: $r['created_at'], 'title' => $title ?: $r['type'],

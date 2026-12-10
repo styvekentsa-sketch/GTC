@@ -39,6 +39,8 @@ try {
     if (in_array('--all', $argv, true)) {
         echo sdrive_queue_missing() . " document(s) mis en file\n";
     }
+    require_once dirname(__DIR__) . '/includes/sdrive_box.php';
+    sdrive_box_seed();   // première fois : fichiers déjà rangés dans la Boîte à documents
     $r = sdrive_flush(50);
     if (random_int(1, 500) === 1) {
         sdrive_purge();
