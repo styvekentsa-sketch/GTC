@@ -1244,7 +1244,7 @@ a.hx-kpi:focus-visible { outline: 3px solid color-mix(in srgb, var(--k) 45%, tra
 .sidebar__link--install { color: #FCD34D; }
 .sidebar__link--install:hover { color: #fff; }
 .auth-card__install { margin-top: 1rem !important; }
-.auth-card__install .btn { gap: 0.5rem; }
+.auth-card__install .btn { gap: 0.5rem; white-space: normal; text-align: center; }
 .pwa-dialog {
   margin: auto;   /* centrée (la remise à zéro des marges du site la collerait en haut à gauche) */
   max-height: calc(100vh - 2rem);
@@ -2317,31 +2317,179 @@ fieldset { min-width: 0; min-inline-size: 0; max-width: 100%; }
 /* ==========================================================================
    12. Pages de connexion / installation
    ========================================================================== */
+/* Carte en deux volets : formulaire (blanc) + panneau d'accueil (bleu nuit sobre uni) ; liseré tricolore en haut.
+   ≥ 861 px : côte à côte ; tablette : panneau en bandeau au-dessus ; ≤ 480 px : plein écran. */
 body.auth {
   display: grid;
   place-items: center;
-  padding: 1.5rem 1rem;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(0.75rem, 4vw, 3rem);
   background-color: var(--bg);
 }
 
-.auth-card {
+.auth-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   width: 100%;
-  max-width: 420px;
-  padding: 2.25rem 2rem;
-  border-radius: 20px;
+  max-width: 880px;
+  min-height: 520px;
+  border-radius: 24px;
+  overflow: hidden;
   background: var(--surface);
-  border: 1px solid var(--line);
+  box-shadow: 0 30px 60px -24px rgba(15, 35, 65, 0.28), 0 12px 28px -12px rgba(15, 35, 65, 0.12);
+  position: relative;
+}
+
+/* Liseré tricolore GTC en haut de la carte */
+.auth-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 2;
+  height: 5px;
+  background: linear-gradient(90deg, var(--blue) 0 33.33%, var(--green) 33.33% 66.66%, var(--magenta) 66.66% 100%);
+}
+
+/* ---- Panneau d'accueil ---- */
+.auth-aside {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  padding: 2.5rem 2rem;
+  text-align: center;
+  color: #fff;
+  background: #16263D;   /* bleu nuit sobre, entre le bleu GTC foncé et l'anthracite */
+}
+.auth-aside__badge {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.45);
+}
+.auth-aside__badge img { width: 58px; height: 58px; object-fit: contain; }
+.auth-aside__title { margin-top: 0.75rem; font-size: clamp(1.625rem, 2.6vw, 2rem); font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
+.auth-aside__text { max-width: 32ch; font-size: 0.9375rem; line-height: 1.65; color: rgba(255, 255, 255, 0.82); }
+.auth-aside__tag { margin-top: 0.75rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.28em; text-transform: uppercase; color: rgba(255, 255, 255, 0.9); }
+
+/* ---- Volet formulaire ---- */
+.auth-card {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 4vw, 2.75rem);
 }
 
 .auth-card > * + * { margin-top: 1rem; }
-.auth-card__brand { display: flex; align-items: center; gap: 0.75rem; }
-.auth-card__logo { padding: 0; }
-.auth-card__logo img { height: 54px; }
-.auth-card__title { margin-top: 1.75rem; font-size: 1.5rem; }
-.auth-card__subtitle { margin-top: 0.375rem !important; font-size: 0.875rem; color: var(--text-muted); }
+.auth-card > * { width: 100%; max-width: 340px; margin-inline: auto; }
+.auth-card__title { font-size: clamp(1.75rem, 3vw, 2.125rem); font-weight: 800; letter-spacing: -0.02em; text-align: center; color: var(--anthracite); }
+.auth-card__subtitle { margin-top: 0.25rem !important; font-size: 0.9375rem; text-align: center; color: var(--text-muted); }
 .auth-card .form { margin-top: 1.5rem; }
-.auth-card__back { margin-top: 1.5rem !important; text-align: center; font-size: 0.8125rem; }
+.auth-card .field input:not([type="checkbox"]):not([type="hidden"]) { border-radius: 12px; }
+
+/* Champs « pilule » avec icône (connexion) */
+.auth-form { gap: 0.875rem; }
+.auth-input { position: relative; }
+/* Pastilles d'icône aux couleurs GTC, comme les cartes du Hub : e-mail en bleu, mot de passe en vert */
+.auth-input__icon {
+  position: absolute;
+  top: 50%;
+  left: 0.5rem;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--blue-soft);
+  color: var(--blue);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.auth-input__icon .icon { width: 17px; height: 17px; }
+.auth-card .auth-input input:not([type="checkbox"]):not([type="hidden"]) {
+  height: 48px;
+  padding-left: 3.25rem;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  background: var(--surface-hi);
+  font-size: 0.875rem;
+}
+.auth-card .auth-input input:focus {
+  border-color: var(--blue);
+  background: var(--surface);
+  box-shadow: 0 0 0 4px rgba(0, 81, 165, 0.10);
+}
+.auth-input--green .auth-input__icon { background: var(--green-soft); color: var(--green-ink); }
+.auth-input--green input:focus { border-color: var(--green) !important; box-shadow: 0 0 0 4px rgba(0, 150, 71, 0.12) !important; }
+.auth-input input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px #F3F4F6 inset; }
+.auth-input .password-toggle { right: 0.625rem; border-radius: 50%; }
+
+.auth-remember { padding-inline: 0.5rem; }
+.auth-remember .check input { accent-color: var(--magenta); }
+
+.auth-submit {
+  align-self: center;
+  min-width: 200px;
+  height: 48px;
+  margin-top: 0.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--blue);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: 0 14px 26px -12px rgba(0, 81, 165, 0.6);
+  transition: transform var(--t), box-shadow var(--t), filter var(--t);
+}
+.auth-submit:hover { transform: translateY(-1px); background: var(--blue-dark); box-shadow: 0 18px 30px -12px rgba(0, 81, 165, 0.7); }
+.auth-submit:focus-visible { outline: 3px solid rgba(0, 81, 165, 0.35); outline-offset: 3px; }
+
+.auth-note { margin-top: 0.25rem; font-size: 0.8125rem; line-height: 1.5; text-align: center; color: var(--text-muted); }
+.auth-card__back { margin-top: 1rem !important; text-align: center; font-size: 0.8125rem; }
 .auth-card__back a { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--blue); font-weight: 600; }
+
+/* Tablette / petit portable : le panneau devient un bandeau au-dessus du formulaire */
+@media (max-width: 860px) {
+  .auth-shell { grid-template-columns: minmax(0, 1fr); max-width: 460px; min-height: 0; }
+  .auth-aside { order: 0; gap: 0.625rem; padding: 2rem 1.5rem 1.75rem; }
+  .auth-aside__badge { width: 76px; height: 76px; }
+  .auth-aside__badge img { width: 50px; height: 50px; }
+  .auth-aside__title { margin-top: 0.25rem; }
+  .auth-aside__text { font-size: 0.9375rem; line-height: 1.6; }
+  .auth-aside__tag { margin-top: 0.25rem; }
+  .auth-card { padding: 2rem 1.5rem 1.75rem; }
+}
+
+/* Téléphone à l'horizontale / écran peu haut : volets côte à côte, panneau réduit à l'essentiel */
+@media (min-width: 600px) and (max-height: 540px) {
+  .auth-shell { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); max-width: 760px; }
+  .auth-aside { order: 2; padding: 1.5rem 1.25rem; }
+  .auth-aside__text { display: none; }
+  .auth-card { padding: 1.5rem; }
+  .auth-card .form { margin-top: 1.25rem; }
+}
+
+/* Téléphone : plein écran, sans marge ni ombre */
+@media (max-width: 480px) {
+  body.auth { place-items: stretch; padding: 0; background: var(--surface); }
+  .auth-shell { max-width: none; min-height: 100vh; min-height: 100dvh; border-radius: 0; box-shadow: none; grid-template-rows: auto 1fr; }
+  .auth-aside { padding: 1.5rem 1.25rem; border-radius: 0 0 24px 24px; }
+  .auth-aside__badge { width: 64px; height: 64px; }
+  .auth-aside__badge img { width: 42px; height: 42px; }
+  .auth-aside__text { display: none; }
+  .auth-card { justify-content: flex-start; padding: 1.75rem 1.25rem 1.5rem; }
+  .auth-card .form { margin-top: 1.5rem; }
+  .auth-submit { width: 100%; min-width: 0; }
+}
 
 
 /* ---- Journal d'activité (activity.php) ---- */

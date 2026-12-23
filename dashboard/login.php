@@ -63,14 +63,14 @@ auth_layout_open('Connexion', 'Connectez-vous à votre compte', 'Bonjour !');
         <span class="auth-input__icon"><?= icon('mail') ?></span>
         <input id="email" name="email" type="email" required autocomplete="username" autofocus placeholder="Adresse e-mail" value="<?= e($email) ?>">
     </div>
-    <div class="field auth-input">
+    <div class="field auth-input auth-input--green">
         <label for="password" class="visually-hidden">Mot de passe</label>
         <span class="auth-input__icon"><?= icon('lock') ?></span>
         <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="Mot de passe">
     </div>
     <div class="field auth-remember">
         <label class="check"><input type="checkbox" name="remember" value="1"<?= !empty($_POST['remember']) ? ' checked' : '' ?>> Se souvenir de moi</label>
-        <small class="field__hint">Reste connecté <?= AUTH_REMEMBER_DAYS ?> jours sur cet appareil. À éviter sur un ordinateur partagé.</small>
+        <small class="field__hint"><?= AUTH_REMEMBER_DAYS ?> jours, sauf sur un ordinateur partagé.</small>
     </div>
     <button type="submit" class="btn btn--primary auth-submit">Se connecter</button>
     <p class="auth-note">Accès interne réservé au personnel de <?= e(GTC_NAME) ?>.</p>
