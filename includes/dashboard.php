@@ -805,7 +805,7 @@ function gs_idle_html(): string
 }
 
 /** Gabarit des pages publiques du Dashboard (connexion, installation). */
-function auth_layout_open(string $title, string $subtitle): void
+function auth_layout_open(string $title, string $subtitle, ?string $heading = null): void
 {
     ?>
 <!DOCTYPE html>
@@ -834,11 +834,15 @@ function auth_layout_open(string $title, string $subtitle): void
 </head>
 <body class="auth" data-session="">
 <?= dash_root_warning() ?>
-<main class="auth-card">
-    <div class="auth-card__brand">
-        <span class="sidebar__logo auth-card__logo"><img src="<?= e(asset_url('assets/img/logo-gtc-436.png', site_root())) ?>" alt="<?= e(GTC_NAME) ?>" width="218" height="54"></span>
-    </div>
-    <h1 class="auth-card__title"><?= e($title) ?></h1>
+<main class="auth-shell">
+<aside class="auth-aside" aria-label="<?= e(GTC_NAME) ?>">
+    <span class="auth-aside__badge"><img src="<?= e(asset_url('assets/img/app-192.png', site_root())) ?>" alt="" width="96" height="96"></span>
+    <p class="auth-aside__title">Bienvenue</p>
+    <p class="auth-aside__text">Suivez les opérations, la caisse et les clients en toute sécurité, depuis n'importe quel appareil.</p>
+    <p class="auth-aside__tag"><?= e(GTC_NAME) ?></p>
+</aside>
+<div class="auth-card">
+    <h1 class="auth-card__title"><?= e($heading ?? $title) ?></h1>
     <p class="auth-card__subtitle"><?= e($subtitle) ?></p>
     <?php foreach (flash_pull() as $f): ?>
         <div class="alert alert--<?= e($f['type']) ?>" role="status">
@@ -856,6 +860,7 @@ function auth_layout_close(): void
         <button type="button" class="btn btn--ghost btn--block"><?= icon('download') ?> Installer l'application GTC Dashboard</button>
     </p>
     <p class="auth-card__back"><a href="<?= e(site_root()) ?>index.php"><?= icon('arrow-left') ?> Retour au site</a></p>
+</div>
 </main>
 <script src="<?= e(asset_url('assets/js/custom-select.js', site_root())) ?>" defer></script>
 <script src="<?= e(asset_url('assets/js/dashboard.js', site_root())) ?>" defer></script>

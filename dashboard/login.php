@@ -49,28 +49,31 @@ if (is_post()) {
     }
 }
 
-auth_layout_open('Connexion', 'Espace de gestion réservé au personnel de Global Trading Corporation.');
+auth_layout_open('Connexion', 'Connectez-vous à votre compte', 'Bonjour !');
 ?>
 
 <?php if ($error): ?>
     <div class="alert alert--error" role="alert"><?= icon('alert') ?><p><?= e($error) ?></p></div>
 <?php endif; ?>
 
-<form method="post" action="login.php?next=<?= e(rawurlencode($next)) ?>" class="form" novalidate>
+<form method="post" action="login.php?next=<?= e(rawurlencode($next)) ?>" class="form auth-form" novalidate>
     <?= csrf_field() ?>
-    <div class="field">
-        <label for="email">E-mail</label>
-        <input id="email" name="email" type="email" required autocomplete="username" autofocus value="<?= e($email) ?>">
+    <div class="field auth-input">
+        <label for="email" class="visually-hidden">E-mail</label>
+        <span class="auth-input__icon"><?= icon('mail') ?></span>
+        <input id="email" name="email" type="email" required autocomplete="username" autofocus placeholder="Adresse e-mail" value="<?= e($email) ?>">
     </div>
-    <div class="field">
-        <label for="password">Mot de passe</label>
-        <input id="password" name="password" type="password" required autocomplete="current-password">
+    <div class="field auth-input">
+        <label for="password" class="visually-hidden">Mot de passe</label>
+        <span class="auth-input__icon"><?= icon('lock') ?></span>
+        <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="Mot de passe">
     </div>
-    <div class="field">
+    <div class="field auth-remember">
         <label class="check"><input type="checkbox" name="remember" value="1"<?= !empty($_POST['remember']) ? ' checked' : '' ?>> Se souvenir de moi</label>
         <small class="field__hint">Reste connecté <?= AUTH_REMEMBER_DAYS ?> jours sur cet appareil. À éviter sur un ordinateur partagé.</small>
     </div>
-    <button type="submit" class="btn btn--primary btn--block"><?= icon('lock') ?> Se connecter</button>
+    <button type="submit" class="btn btn--primary auth-submit">Se connecter</button>
+    <p class="auth-note">Accès interne réservé au personnel de <?= e(GTC_NAME) ?>.</p>
 </form>
 
 <?php auth_layout_close(); ?>
