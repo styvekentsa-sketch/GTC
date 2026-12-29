@@ -23,7 +23,7 @@ require_once __DIR__ . '/settings.php';
 const VAULT_PERMS = [
     'access'       => ['group' => 'kyc',  'label' => 'Ouvrir le GTC-Vault',             'hint' => 'Voir le répertoire KYC, les fiches clients et les pièces d\'identité (aperçus filigranés).', 'needs' => null],
     'create'       => ['group' => 'kyc',  'label' => 'Créer et compléter des dossiers', 'hint' => 'Nouveau client, dossier sur documents, ajout de pièces, photo du client, scan avec un mobile.', 'needs' => 'access'],
-    'verify'       => ['group' => 'kyc',  'label' => 'Valider les dossiers provisoires', 'hint' => 'Contrôle de conformité. Jamais sur un dossier qu\'on a soi-même créé (sauf administrateur).', 'needs' => 'access'],
+    'verify'       => ['group' => 'kyc',  'label' => 'Valider les dossiers provisoires', 'hint' => 'Contrôle de conformité : pièces complètes, et jamais sur un dossier qu\'on a soi-même créé (sauf administrateur).', 'needs' => 'access'],
     'print'        => ['group' => 'kyc',  'label' => 'Imprimer le dossier complet',      'hint' => 'Dossier imprimé avec les pièces filigranées. Chaque impression est enregistrée.', 'needs' => 'access'],
     'archive'      => ['group' => 'kyc',  'label' => 'Archiver et restaurer',            'hint' => 'Retirer un dossier du répertoire sans rien effacer, puis le remettre en service.', 'needs' => 'access'],
     'delete'       => ['group' => 'kyc',  'label' => 'Supprimer définitivement',         'hint' => 'Efface un dossier et ses pièces, et n\'importe quel document de la Boîte. Irréversible.', 'needs' => 'access', 'danger' => true],

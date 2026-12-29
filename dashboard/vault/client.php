@@ -160,7 +160,9 @@ session_write_close();   // en-tête affiché (messages flash consommés) : la s
 
 <?php $fromPieces = ($client['review_source'] ?? '') === 'pieces_commerciales';   // entreprise-pieces.php
 if ($client['review_status'] === 'pending'):
-    $canVerify = !$missing && ((int) $client['created_by'] !== (int) $user['id'] || ($user['role'] ?? '') === 'admin');
+    // Administrateur : peut valider en attendant les pièces (le dossier reste signalé incomplet)
+    $isAdmin = ($user['role'] ?? '') === 'admin';
+    $canVerify = $isAdmin || (!$missing && (int) $client['created_by'] !== (int) $user['id']);
     $canBox = false;
     if ($fromPieces) {   // dossier « sur documents » qui n'est qu'une archive : peut rejoindre la Boîte à documents
         require_once __DIR__ . '/../../includes/vault_box.php';
@@ -173,7 +175,9 @@ if ($client['review_status'] === 'pending'):
             <p><strong>Dossier provisoire — en attente de vérification</strong></p>
             <p><?= $fromPieces ? 'Dossier créé à partir de documents (factures, paiements…)' : 'Créé depuis le poste de caisse' ?> par <?= h($client['created_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['created_at']))) ?>.
                 <?= $missing ? 'Pièces à ajouter : ' . h(implode(', ', $missing)) . '. ' : 'Pièces au complet : ' ?>
-                vérifiez-les avec l'original puis validez le dossier.</p>
+                <?= $missing && $isAdmin && vault_can('verify')
+                    ? 'Vous pouvez valider le dossier dès maintenant et ajouter les pièces plus tard.'
+                    : 'vérifiez-les avec l\'original puis validez le dossier.' ?></p>
         </div>
         <form method="post" action="vault/client-action.php" class="vault-review__form">
             <?= csrf_field() ?>
@@ -186,13 +190,13 @@ if ($client['review_status'] === 'pending'):
             <?php endif; ?>
             <?php if (vault_can('verify')): ?>
             <button type="submit" name="op" value="verify" class="btn btn--primary btn--sm" data-client-verify<?= $canVerify ? '' : ' disabled' ?>
-                    data-confirm="Valider le dossier KYC de <?= h($client['nom_complet']) ?> ?&#10;&#10;Confirmez que les pièces correspondent à l'original présenté par le client."
-                    title="<?= $missing ? 'Ajoutez d\'abord les pièces manquantes' : ($canVerify ? 'Valider le dossier' : 'Vous avez créé ce dossier : une autre personne doit le valider') ?>"><?= icon('check') ?> Valider le dossier</button>
+                    data-confirm="Valider le dossier KYC de <?= h($client['nom_complet']) ?> ?&#10;&#10;<?= $missing ? 'Pièces manquantes : ' . h(implode(', ', $missing)) . '. Le client sera utilisable tout de suite ; son dossier restera signalé incomplet jusqu\'à l\'ajout des pièces.' : 'Confirmez que les pièces correspondent à l\'original présenté par le client.' ?>"
+                    title="<?= $canVerify ? ($missing ? 'Valider en attendant les pièces' : 'Valider le dossier') : ($missing ? 'Ajoutez d\'abord les pièces manquantes (ou demandez à un administrateur)' : 'Vous avez créé ce dossier : une autre personne doit le valider') ?>"><?= icon('check') ?> <?= $missing && $canVerify ? 'Valider sans les pièces' : 'Valider le dossier' ?></button>
             <?php endif; ?>
         </form>
     </div>
 <?php elseif ($client['review_source'] && $client['reviewed_at']): ?>
-    <p class="vault-reviewed" data-reviewed><?= icon('check') ?> <?= $fromPieces ? 'Dossier créé sur documents' : 'Dossier créé depuis la caisse' ?>, vérifié et validé par <?= h($client['reviewed_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['reviewed_at']))) ?>.</p>
+    <p class="vault-reviewed" data-reviewed><?= icon('check') ?> <?= $fromPieces ? 'Dossier créé sur documents' : 'Dossier créé depuis la caisse' ?>, <?= $missing ? 'validé en attendant les pièces' : 'vérifié et validé' ?> par <?= h($client['reviewed_by_name'] ?: '—') ?> le <?= h(implode(' à ', vault_date($client['reviewed_at']))) ?>.</p>
 <?php endif; ?>
 
 <?php if ($client['archived_at']): [$ad, $at] = vault_date($client['archived_at']); ?>
@@ -358,7 +362,7 @@ if ($client['review_status'] === 'pending'):
                 [$jd, $jt] = vault_date($j['created_at']);
                 [$dot, $verb] = ['document_view' => ['doc', 'a consulté une pièce'], 'client_create' => ['create', 'a créé le dossier'],
                     'finance_link' => ['create', 'a émis un document financier'], 'client_archive' => ['', 'a archivé le dossier'],
-                    'client_restore' => ['create', 'a restauré le dossier'], 'client_verify' => ['create', 'a vérifié et validé le dossier'],
+                    'client_restore' => ['create', 'a restauré le dossier'], 'client_verify' => ['create', 'a validé le dossier'],
                     'document_add' => ['doc', 'a ajouté une pièce']][$j['action']] ?? ['', 'a ouvert la fiche']; ?>
                 <li>
                     <span class="vault-journal__dot<?= $dot ? ' vault-journal__dot--' . $dot : '' ?>" aria-hidden="true"></span>

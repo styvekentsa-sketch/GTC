@@ -196,7 +196,7 @@ function docs_label(int $n): string
 }
 
 /**
- * Menu « ⋮ » d'un dossier : archiver ou restaurer (droit « archive »), supprimer définitivement (droit « delete »).
+ * Menu « ⋮ » d'un dossier : valider un dossier provisoire, même sans pièce (administrateur), archiver ou restaurer (droit « archive »), supprimer définitivement (droit « delete »).
  * Aucun droit : pas de menu.
  * Formulaires POST vers vault/client-action.php (jeton CSRF, confirmation avant l'envoi).
  */
@@ -205,6 +205,12 @@ function client_actions_menu(array $r, string $back): string
     $base = ['uuid' => $r['uuid'], 'back' => $back];
     $name = $r['nom_complet'];
     $items = [];
+    if ($r['review_status'] === 'pending' && !$r['archived_at'] && (current_user()['role'] ?? '') === 'admin' && vault_can('verify')) {
+        $items[] = ['post', (int) ($r['nb_docs'] ?? 0) ? 'Valider le dossier' : 'Valider sans les pièces', 'check', ['op' => 'verify'] + $base,
+            "Valider le dossier de {$name} ?\n\nLe client sera utilisable tout de suite. S'il manque des pièces, le dossier restera signalé incomplet jusqu'à leur ajout.",
+            'action' => 'vault/client-action.php'];
+        $items[] = ['sep'];
+    }
     if (vault_can('archive')) {
         $items[] = $r['archived_at']
             ? ['post', 'Restaurer le dossier', 'refresh', ['op' => 'restore'] + $base, 'action' => 'vault/client-action.php']
@@ -214,7 +220,7 @@ function client_actions_menu(array $r, string $back): string
     }
     if (vault_can('delete')) {
         $n = (int) ($r['nb_docs'] ?? 0);
-        if ($items) {
+        if ($items && end($items) !== ['sep']) {
             $items[] = ['sep'];
         }
         $items[] = ['post', 'Supprimer définitivement', 'trash', ['op' => 'delete'] + $base,

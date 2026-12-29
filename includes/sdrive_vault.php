@@ -213,7 +213,7 @@ function sdrive_vault_sheet(array $c, array $docs): string
         [$company ? 'N° RCCM' : 'N° CNI / passeport', $c['numero_identifiant'] ?: '—'],
         ['Adresse', $c['adresse'] ?: 'Non renseignée'],
         ['Dossier créé le', fdate($c['created_at'], true) . ' par ' . ($c['created_by_name'] ?: 'compte supprimé')],
-        ['Vérification', ($c['review_status'] ?? '') === 'pending' ? 'Provisoire, à valider' : 'Vérifié'],
+        ['Vérification', ($c['review_status'] ?? '') === 'pending' ? 'Provisoire, à valider' : ($missing ? 'Validé, pièces à compléter' : 'Vérifié')],
         ['État', !empty($c['archived_at']) ? 'Archivé le ' . fdate($c['archived_at'], true) : 'Actif'],
         ['Pièces', $missing ? 'Manque : ' . implode(', ', $missing) : 'Dossier complet'],
     ];

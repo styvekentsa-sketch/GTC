@@ -10,7 +10,8 @@
  *   op=restore   dossier archivé remis dans le répertoire (mêmes rôles) ;
  *   op=add_document  pièce ajoutée au dossier (compléter un dossier provisoire créé depuis la caisse) ;
  *   op=verify    dossier provisoire vérifié et validé : pièces complètes, jamais par la personne qui l'a créé
- *                (double contrôle), sauf un administrateur ;
+ *                (double contrôle), sauf un administrateur, qui peut aussi valider SANS toutes les pièces : le dossier
+ *                sort de « À vérifier » mais reste signalé « incomplet » jusqu'à l'ajout des pièces ;
  *   op=to_box    dossier provisoire « sur documents » rangé dans la Boîte à documents (vault/boite.php) : ses documents
  *                passent dans un dossier à son nom, la fiche client est retirée (includes/vault_box.php) ;
  *   op=delete    suppression DÉFINITIVE du dossier, de ses pièces (fichiers) et de sa photo de profil —
@@ -189,7 +190,8 @@ switch ($op) {
         redirect('../' . $back);
 
     // Validation d'un dossier provisoire par la conformité : pièces complètes, et jamais par l'auteur du dossier
-    // (double contrôle : la personne qui a enregistré le client à la caisse ne valide pas son propre dossier)
+    // (double contrôle : la personne qui a enregistré le client à la caisse ne valide pas son propre dossier).
+    // Un administrateur peut valider en attendant les pièces : elles restent signalées manquantes partout (kyc_missing)
     case 'verify':
         if ($client['review_status'] !== 'pending') {
             flash('success', 'Ce dossier est déjà validé.');
@@ -198,8 +200,8 @@ switch ($op) {
         require_once __DIR__ . '/../../includes/kyc_link.php';
         $types = array_column($pdo->query('SELECT type_document FROM client_documents WHERE client_id = ' . (int) $client['id'])->fetchAll(), 'type_document');
         $missing = kyc_missing((string) $client['type_client'], $types);
-        if ($missing) {
-            flash('error', 'Dossier incomplet : ajoutez d\'abord ' . implode(', ', $missing) . ', puis validez.');
+        if ($missing && ($user['role'] ?? '') !== 'admin') {
+            flash('error', 'Dossier incomplet : ajoutez d\'abord ' . implode(', ', $missing) . ', puis validez. Seul un administrateur peut valider en attendant les pièces.');
             redirect('../' . $back);
         }
         if ((int) $client['created_by'] === (int) $user['id'] && ($user['role'] ?? '') !== 'admin') {
@@ -209,9 +211,11 @@ switch ($op) {
         }
         $pdo->prepare("UPDATE clients SET review_status = 'verified', reviewed_by = ?, reviewed_at = ?, updated_at = ? WHERE id = ?")
             ->execute([(int) $user['id'], date('Y-m-d H:i:s'), date('Y-m-d H:i:s'), (int) $client['id']]);
-        vault_audit('client_verify', $client, null, $user['name'] . ' a vérifié et validé le dossier KYC de ' . $name
-            . ' (dossier provisoire créé depuis le poste de caisse, ' . count($types) . ' pièce' . (count($types) > 1 ? 's' : '') . ')');
-        flash('success', 'Dossier de ' . $name . ' vérifié et validé.');
+        vault_audit('client_verify', $client, null, $user['name'] . ($missing ? ' a validé sans toutes les pièces le dossier KYC de ' : ' a vérifié et validé le dossier KYC de ') . $name
+            . ' (dossier provisoire, ' . count($types) . ' pièce' . (count($types) > 1 ? 's' : '') . ($missing ? ' ; à compléter : ' . implode(', ', $missing) : '') . ')');
+        flash('success', $missing
+            ? 'Dossier de ' . $name . ' validé : le client est utilisable. Pièces à ajouter plus tard : ' . implode(', ', $missing) . '.'
+            : 'Dossier de ' . $name . ' vérifié et validé.');
         redirect('../' . $back);
 
     default:
