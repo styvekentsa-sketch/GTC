@@ -17,6 +17,7 @@ if (PHP_SAPI !== 'cli') {
 
 $root = dirname(__DIR__);
 require $root . '/includes/config.php';
+require_once $root . '/includes/seo.php';
 
 /* ==========================================================================
    Minification
@@ -107,7 +108,7 @@ foreach (array_merge(glob($root . '/assets/css/*.css'), glob($root . '/assets/js
     $isCss  = str_ends_with($file, '.css');
     $min    = $isCss ? minify_css($source) : minify_js($source);
     $target = preg_replace('/\.(css|js)$/', '.min.$1', $file);
-    file_put_contents($target, $min);
+    file_put_contents($target, asset_stamp($file) . "\n" . $min);
     touch($target, max(filemtime($file), time()));
     $total[0] += strlen($source);
     $total[1] += strlen($min);

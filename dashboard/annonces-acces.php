@@ -60,7 +60,7 @@ dash_header('Accès des employés', 'annonces', ['assets/css/annonces.css']);
     </dl>
 </form>
 <script>
-/* « Répertoire des clients » demande « Messages aux clients » (vérifié aussi par le serveur) */
+/* « Répertoire des clients » demande « Statuts et messages » (vérifié aussi par le serveur) */
 document.getElementById('acces-form').addEventListener('change', function (e) {
   var box = e.target, row = box.closest('tr');
   if (!row || box.type !== 'checkbox') return;

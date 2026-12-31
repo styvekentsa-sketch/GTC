@@ -1,13 +1,15 @@
 <?php
 /**
- * Messages personnels aux clients (vœux, remerciements, demande d'avis…), section « Annonces & Vœux ».
+ * Statuts WhatsApp et messages personnels aux clients (vœux, remerciements, demande d'avis…), section « Annonces & Vœux ».
  *
+ *   client-messages.php               Statut WhatsApp : un texte pour tous les contacts, copié et ouvert dans WhatsApp
+ *   client-messages.php?vue=clients   Un message par client :
  *   1. Message : modèle par occasion, texte modifiable, lien facultatif, signature ; aperçu avec le nom du client
  *   2. Clients : répertoire (si le compte y a droit), saisie à la main ou liste collée
  *   3. File d'envoi : un message par client, ouvert dans WhatsApp, Gmail, e-mail ou SMS ; puis historique
  *
  * Règles : includes/client_messages.php · Recherche et suivi : client-messages-api.php · Script : client-messages.js
- * Accès : droit « Messages aux clients » (includes/annonces_access.php). Chacun a sa propre file d'envoi.
+ * Accès : droit « Statuts et messages » (includes/annonces_access.php). Chacun a sa propre file d'envoi.
  */
 require_once __DIR__ . '/../includes/dashboard.php';
 require_once __DIR__ . '/../includes/client_messages.php';
@@ -40,7 +42,7 @@ if (is_post()) {
         $people = cm_recipients(is_array($in) ? $in : []);
         if (!$t || $m['texte'] === '' || !$people) {
             flash('error', !$people ? 'Ajoutez au moins un client avec un téléphone ou un e-mail valide.' : 'Choisissez un modèle et écrivez un message.');
-            redirect('client-messages.php');
+            redirect('client-messages.php?vue=clients');
         }
         $m['objet'] = $m['objet'] !== '' ? $m['objet'] : $t['objet'];
         $skipped = 0;
@@ -54,7 +56,7 @@ if (is_post()) {
         $people = array_slice($people, 0, CM_BATCH_MAX);
         if (!$people) {
             flash('error', 'Rien à préparer : ' . ($skipped > 1 ? 'ces clients ont' : 'ce client a') . ' déjà ce message depuis moins de ' . CM_REPEAT_DAYS . ' jours.');
-            redirect('client-messages.php');
+            redirect('client-messages.php?vue=clients');
         }
         $n = cm_prepare($m, $people, $user);
         activity_log('create', 'client_message', null, $t['nom'] . ' : ' . $n . ' client' . ($n > 1 ? 's' : ''));
@@ -65,14 +67,14 @@ if (is_post()) {
         if ($over) {
             flash('error', $over . ' client' . ($over > 1 ? 's' : '') . ' de trop : ' . CM_BATCH_MAX . ' au maximum par préparation. Préparez le reste ensuite.');
         }
-        redirect('client-messages.php#envoi');
+        redirect('client-messages.php?vue=clients#envoi');
     }
 
     if ($op === 'clear') {
         $rows = db_all("SELECT * FROM client_messages WHERE created_by = ? AND status = 'prepared'", [$uid]);
         cm_delete($rows);
         flash('success', 'File d\'envoi vidée.');
-        redirect('client-messages.php');
+        redirect('client-messages.php?vue=clients');
     }
 
     $row = db_one('SELECT * FROM client_messages WHERE id = ?', [(int) post('id')]);
@@ -80,26 +82,30 @@ if (is_post()) {
     if ($op === 'remove' && $mine && $row['status'] === 'prepared') {
         cm_delete([$row]);
         flash('success', 'Message retiré de la file d\'envoi.');
-        redirect('client-messages.php#envoi');
+        redirect('client-messages.php?vue=clients#envoi');
     }
-    if ($op === 'undo' && $mine && $row['status'] === 'sent') {   // sent_at reste : le lien d'avis a pu être envoyé
+    if ($op === 'undo' && $mine && $row['status'] === 'sent' && $row['channel'] !== 'statut') {   // sent_at reste : le lien d'avis a pu être envoyé
         db_query("UPDATE client_messages SET status = 'prepared' WHERE id = ?", [(int) $row['id']]);
         flash('success', 'Message remis dans la file d\'envoi.');
-        redirect('client-messages.php#envoi');
+        redirect('client-messages.php?vue=clients#envoi');
     }
     if ($op === 'delete' && $row && is_admin()) {
         cm_delete([$row]);
         activity_log('delete', 'client_message', (int) $row['id'], 'Message à ' . ($row['client_name'] ?: 'un client'));
         flash('success', 'Message supprimé de l\'historique.');
-        redirect('client-messages.php#historique');
+        redirect('client-messages.php' . (post('vue') === 'clients' ? '?vue=clients' : '') . '#historique');
     }
     flash('error', 'Action impossible : le message n\'existe plus ou ne vous appartient pas.');
-    redirect('client-messages.php');
+    redirect('client-messages.php?vue=clients');
 }
 
 /* ==========================================================================
    Données
    ========================================================================== */
+$status = query('vue') !== 'clients';   // vue ouverte par défaut : le statut WhatsApp
+if ($status) {
+    $templates = array_diff_key($templates, array_flip(CM_STATUS_SKIP));
+}
 $left  = (int) db_value("SELECT COUNT(*) FROM client_messages WHERE created_by = ? AND status = 'prepared'", [$uid]);
 $queue = db_all("SELECT * FROM client_messages WHERE created_by = ? AND status = 'prepared' ORDER BY id LIMIT 31", [$uid]);
 $next  = array_shift($queue);
@@ -126,7 +132,9 @@ $boot = [
     'templates' => $templates,
     'first'     => cm_default_template(),
     'site'      => rtrim(GTC_SITE_URL, '/'),
-    'review'    => review_invite_link('lien-personnel'),
+    'review'    => review_invite_link($status ? null : 'lien-personnel'),
+    'status'    => $status,
+    'statusMax' => CM_STATUS_MAX,
     'max'       => CM_BATCH_MAX,
 ];
 $contact = fn (array $r) => implode(' · ', array_filter([cm_phone_label((string) $r['client_phone']), (string) $r['client_email']]));
@@ -139,11 +147,19 @@ function cm_send_button(array $r, string $channel, string $href, string $class, 
         . (in_array($channel, ['whatsapp', 'gmail'], true) ? ' target="_blank" rel="noopener noreferrer"' : '') . '>' . icon($icons[$channel]) . '<span>' . e($label) . '</span></a>';
 }
 
-dash_header('Messages aux clients', 'annonces', ['assets/css/annonces.css']);
+dash_header($status ? 'Statuts WhatsApp' : 'Messages aux clients', 'annonces', ['assets/css/annonces.css']);
 ?>
 <script>try { if (localStorage.getItem('gtc.annonces.theme') === 'dark') document.documentElement.classList.add('an-dark'); } catch (e) { /* stockage indisponible */ }</script>
 <?= annonces_tabs('messages') ?>
 
+<nav class="an-options cm-views" aria-label="Façon d'envoyer">
+    <?php foreach ([['client-messages.php', 'whatsapp', 'Statut WhatsApp', 'Un seul texte, vu par tous vos contacts pendant 24 h', $status],
+                    ['client-messages.php?vue=clients', 'users', 'Un message par client' . ($left ? ' (' . $left . ' à envoyer)' : ''), 'Avec le nom de chaque client', !$status]] as [$href, $ic, $label, $hint, $on]): ?>
+        <a href="<?= e($href) ?>" class="an-option"<?= $on ? ' aria-current="page"' : '' ?>><span class="an-option__icon"><?= icon($ic) ?></span><span class="an-option__text"><strong><?= e($label) ?></strong><small><?= e($hint) ?></small></span></a>
+    <?php endforeach; ?>
+</nav>
+
+<?php if (!$status): ?>
 <!-- ==================== FILE D'ENVOI ==================== -->
 <section class="panel cm-queue" id="envoi" aria-labelledby="cm-envoi-titre"<?= $next ? '' : ' hidden' ?>>
 <?php if ($next): $links = cm_links($next); $main = array_key_first(array_intersect_key($links, ['whatsapp' => 1, 'gmail' => 1])); ?>
@@ -171,7 +187,7 @@ dash_header('Messages aux clients', 'annonces', ['assets/css/annonces.css']);
         <h3 class="cm-sub">Ensuite</h3>
         <ul class="cm-list">
             <?php foreach ($queue as $r): $l = cm_links($r); $ch = isset($l['whatsapp']) ? 'whatsapp' : 'gmail'; ?>
-                <li><span class="cm-list__who"><strong><?= e($r['client_name'] ?: 'Client sans nom') ?></strong><small class="cell-sub"><?= e($templates[$r['occasion']]['nom'] ?? $r['occasion']) ?> · <?= e($contact($r)) ?></small></span>
+                <li><span class="cm-list__who"><strong><?= e($r['client_name'] ?: 'Client sans nom') ?></strong><small class="cell-sub"><?= e(CM_TEMPLATES[$r['occasion']][1] ?? $r['occasion']) ?> · <?= e($contact($r)) ?></small></span>
                     <?= cm_send_button($r, $ch, $l[$ch], 'btn btn--ghost btn--sm', 'Envoyer') ?>
                     <form method="post"><?= csrf_field() ?><input type="hidden" name="op" value="remove"><input type="hidden" name="id" value="<?= (int) $r['id'] ?>">
                         <button type="submit" class="icon-btn" title="Retirer de la file" aria-label="Retirer <?= e($r['client_name'] ?: 'ce client') ?> de la file"><?= icon('x') ?></button></form></li>
@@ -181,6 +197,7 @@ dash_header('Messages aux clients', 'annonces', ['assets/css/annonces.css']);
     <?php endif; ?>
 <?php endif; ?>
 </section>
+<?php endif; ?>
 
 <!-- ==================== PRÉPARER ==================== -->
 <form method="post" class="an-grid" id="cm-form" novalidate>
@@ -190,7 +207,7 @@ dash_header('Messages aux clients', 'annonces', ['assets/css/annonces.css']);
     <input type="hidden" name="clients" data-clients>
     <div class="cm-col">
         <section class="panel" aria-labelledby="cm-message">
-            <h2 class="panel__title" id="cm-message">1. Le message</h2>
+            <h2 class="panel__title" id="cm-message"><?= $status ? 'Le texte du statut' : '1. Le message' ?></h2>
             <div class="an-seg" role="group" aria-label="Type de message" data-groups>
                 <?php foreach (CM_GROUPES as $key => $label): ?><button type="button" data-value="<?= e($key) ?>" aria-pressed="false"><?= e($label) ?></button><?php endforeach; ?>
             </div>
@@ -200,21 +217,23 @@ dash_header('Messages aux clients', 'annonces', ['assets/css/annonces.css']);
             <div class="field">
                 <label for="cm-texte">Texte</label>
                 <textarea id="cm-texte" name="texte" rows="6" maxlength="<?= CM_BODY_MAX ?>"></textarea>
-                <small class="field__hint">Le nom du client, le lien et la signature s'ajoutent tout seuls. <button type="button" class="an-link" data-restore hidden>Remettre le texte d'origine</button></small>
+                <small class="field__hint"><?= $status ? 'La salutation, le lien et la signature s\'ajoutent tout seuls.' : 'Le nom du client, le lien et la signature s\'ajoutent tout seuls.' ?> <button type="button" class="an-link" data-restore hidden>Remettre le texte d'origine</button></small>
             </div>
             <fieldset class="an-decors"><legend>Lien dans le message</legend>
-                <?php foreach (CM_LINKS as $key => $label): ?><label class="check"><input type="radio" name="lien" value="<?= e($key) ?>"> <?= e($label) ?></label><?php endforeach; ?>
+                <?php foreach (CM_LINKS as $key => $label): ?><label class="check"><input type="radio" name="lien" value="<?= e($key) ?>"> <?= e($status && $key === 'avis' ? 'Page pour donner son avis' : $label) ?></label><?php endforeach; ?>
             </fieldset>
-            <details class="cm-more"><summary>Salutation, signature et objet de l'e-mail</summary>
+            <details class="cm-more"><summary><?= $status ? 'Salutation et signature' : 'Salutation, signature et objet de l\'e-mail' ?></summary>
                 <div class="form-grid">
                     <div class="field"><label for="cm-bonjour">Salutation</label>
-                        <select id="cm-bonjour" name="bonjour"><?php foreach (CM_HELLOS as $h): ?><option><?= e($h) ?></option><?php endforeach; ?></select></div>
+                        <?php if ($status): ?><input id="cm-bonjour" type="text" maxlength="60"><?php else: ?>
+                        <select id="cm-bonjour" name="bonjour"><?php foreach (CM_HELLOS as $h): ?><option><?= e($h) ?></option><?php endforeach; ?></select><?php endif; ?></div>
                     <div class="field"><label for="cm-signature">Signature</label><input id="cm-signature" name="signature" type="text" maxlength="120"></div>
-                    <div class="field field--full"><label for="cm-objet">Objet de l'e-mail</label><input id="cm-objet" name="objet" type="text" maxlength="150"></div>
+                    <?php if (!$status): ?><div class="field field--full"><label for="cm-objet">Objet de l'e-mail</label><input id="cm-objet" name="objet" type="text" maxlength="150"></div><?php endif; ?>
                 </div>
             </details>
         </section>
 
+        <?php if (!$status): ?>
         <section class="panel" aria-labelledby="cm-clients">
             <h2 class="panel__title" id="cm-clients">2. Les clients</h2>
             <?php if ($directory): ?>
@@ -243,22 +262,35 @@ dash_header('Messages aux clients', 'annonces', ['assets/css/annonces.css']);
             </div>
             <label class="check"><input type="checkbox" name="eviter" value="1" checked> Ne pas renvoyer le même message à un client qui l'a déjà depuis moins de <?= CM_REPEAT_DAYS ?> jours</label>
         </section>
+        <?php endif; ?>
     </div>
 
     <section class="panel an-preview" aria-labelledby="cm-apercu">
         <h2 class="panel__title" id="cm-apercu">Aperçu</h2>
+        <?php if ($status): ?>
+        <div class="cm-status" data-status-frame><div class="cm-status__bar" aria-hidden="true"></div><p class="cm-status__text" data-preview></p></div>
+        <p class="field__hint cm-count" data-length></p>
+        <a href="https://wa.me/" target="_blank" rel="noopener noreferrer" class="btn btn--primary cm-submit" data-publish><?= icon('whatsapp') ?> <span>Publier dans mon statut</span></a>
+        <div class="cm-next__more">
+            <button type="button" class="btn btn--ghost btn--sm" data-copy-status><?= icon('copy') ?> <span>Copier le texte</span></button>
+            <button type="button" class="btn btn--ghost btn--sm" data-share-status hidden><?= icon('share') ?> <span>Autres applications</span></button>
+            <?php if (annonces_can('flyers')): ?><a href="annonces.php" class="btn btn--ghost btn--sm"><?= icon('image') ?> <span>Mettre un flyer en statut</span></a><?php endif; ?>
+        </div>
+        <p class="field__hint" data-help></p>
+        <?php else: ?>
         <div class="cm-chat"><p class="cm-bubble" data-preview></p></div>
         <button type="submit" class="btn btn--primary cm-submit" data-submit disabled><?= icon('send') ?> <span>Ajoutez un client</span></button>
         <p class="field__hint">Rien ne part tout de suite. Vous envoyez ensuite chaque message d'un clic : WhatsApp demande une confirmation par client.</p>
+        <?php endif; ?>
     </section>
 </form>
 
 <!-- ==================== HISTORIQUE ==================== -->
 <section class="panel" id="historique" aria-labelledby="cm-histo">
     <div class="panel__head">
-        <h2 class="panel__title" id="cm-histo">Messages envoyés</h2>
+        <h2 class="panel__title" id="cm-histo">Statuts et messages envoyés</h2>
         <?php if ($total || $q !== ''): ?>
-        <form method="get" action="client-messages.php#historique" class="filters" role="search"><div class="search"><?= icon('search') ?>
+        <form method="get" action="client-messages.php#historique" class="filters" role="search"><?php if (!$status): ?><input type="hidden" name="vue" value="clients"><?php endif; ?><div class="search"><?= icon('search') ?>
             <label class="visually-hidden" for="q">Rechercher</label><input id="q" name="q" type="search" placeholder="Nom, téléphone…" value="<?= e($q) ?>"></div></form>
         <?php endif; ?>
     </div>
@@ -270,21 +302,21 @@ dash_header('Messages aux clients', 'annonces', ['assets/css/annonces.css']);
             <tbody>
             <?php foreach ($history as $r): $mine = (int) $r['created_by'] === $uid; $l = cm_links($r); $id = (int) $r['id']; ?>
                 <tr>
-                    <td data-label="Client"><span class="cell-stack"><strong><?= e($r['client_name'] ?: 'Sans nom') ?></strong><small class="cell-sub"><?= e($contact($r)) ?></small></span></td>
-                    <td data-label="Message"><?= e($templates[$r['occasion']]['nom'] ?? $r['occasion']) ?></td>
+                    <td data-label="Client"><span class="cell-stack"><strong><?= e($r['client_name'] ?: 'Sans nom') ?></strong><small class="cell-sub"><?= e($r['channel'] === 'statut' ? mb_strimwidth((string) $r['message'], 0, 90, '…') : $contact($r)) ?></small></span></td>
+                    <td data-label="Message"><?= e(CM_TEMPLATES[$r['occasion']][1] ?? $r['occasion']) ?></td>
                     <td data-label="Envoi"><span class="cell-stack"><?= $r['status'] === 'sent' ? e(CM_CHANNELS[$r['channel']] === 'Copie' ? 'À la main' : CM_CHANNELS[$r['channel']]) . ', ' . e(fdate($r['sent_at'], true)) : 'Pas encore envoyé' ?><small class="cell-sub">par <?= e($r['created_by_name']) ?></small></span></td>
                     <td data-label="Suivi"><?= $r['inv'] ? review_invite_status_html($r) : '—' ?></td>
-                    <td class="actions"><?= action_menu(array_values(array_filter([
+                    <td class="actions"><?= $r['channel'] === 'statut' && !is_admin() ? '' : action_menu(array_values(array_filter([
                         isset($l['whatsapp']) ? ['link', 'Rouvrir dans WhatsApp', $l['whatsapp'], 'whatsapp', ['target' => '_blank']] : [],
                         isset($l['gmail']) ? ['link', 'Rouvrir dans Gmail', $l['gmail'], 'gmail', ['target' => '_blank']] : [],
-                        $mine && $r['status'] === 'sent' ? ['post', 'Remettre à envoyer', 'history', ['op' => 'undo', 'id' => $id], null] : [],
-                        is_admin() ? ['sep'] : [],
-                        is_admin() ? ['post', 'Supprimer', 'trash', ['op' => 'delete', 'id' => $id], 'Supprimer ce message de l\'historique ?', 'danger' => true] : [],
+                        $mine && $r['status'] === 'sent' && $r['channel'] !== 'statut' ? ['post', 'Remettre à envoyer', 'history', ['op' => 'undo', 'id' => $id], null] : [],
+                        is_admin() && $l ? ['sep'] : [],
+                        is_admin() ? ['post', 'Supprimer', 'trash', ['op' => 'delete', 'id' => $id, 'vue' => $status ? '' : 'clients'], 'Supprimer ce message de l\'historique ?', 'danger' => true] : [],
                     ])), 'Actions du message à ' . ($r['client_name'] ?: 'ce client')) ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody></table></div>
-        <?= pagination($total, $page, $perPage, array_filter(['q' => $q])) ?>
+        <?= pagination($total, $page, $perPage, array_filter(['vue' => $status ? '' : 'clients', 'q' => $q])) ?>
     <?php endif; ?>
 </section>
 

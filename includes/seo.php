@@ -74,16 +74,32 @@ function site_root(): string
     return $root = rtrim($base, '/') . '/';
 }
 
+/** Empreinte d'une source, écrite en tête de sa version minifiée par tools/build.php (fins de ligne ignorées). */
+function asset_stamp(string $source): string
+{
+    return '/*src:' . md5(str_replace("\r", '', (string) file_get_contents($source))) . '*/';
+}
+
+/**
+ * La version minifiée correspond-elle à la source ? Le contenu est comparé, pas les dates : une mise en ligne depuis
+ * GitHub donne la même date à tous les fichiers, et une ancienne version minifiée passerait pour récente.
+ */
+function asset_min_fresh(string $min, string $source): bool
+{
+    $stamp = asset_stamp($source);
+    return (string) file_get_contents($min, false, null, 0, strlen($stamp)) === $stamp;
+}
+
 /**
  * URL d'un fichier CSS / JS, versionnée par sa date de modification.
- * Si « fichier.min.css » existe et est au moins aussi récent que la source, il est servi à la place.
+ * Si « fichier.min.css » a été fabriqué à partir de la source actuelle (asset_min_fresh), il est servi à la place.
  * $prefix : chemin vers la racine du site ('' ou '../').
  */
 function asset_url(string $path, string $prefix = ''): string
 {
     $source = SEO_ROOT . '/' . $path;
     $min    = preg_replace('/\.(css|js)$/', '.min.$1', $path);
-    if ($min !== $path && is_file(SEO_ROOT . '/' . $min) && is_file($source) && filemtime(SEO_ROOT . '/' . $min) >= filemtime($source)) {
+    if ($min !== $path && is_file(SEO_ROOT . '/' . $min) && is_file($source) && asset_min_fresh(SEO_ROOT . '/' . $min, $source)) {
         $path = $min;
         $source = SEO_ROOT . '/' . $min;
     }

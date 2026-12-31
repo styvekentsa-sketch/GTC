@@ -9,7 +9,7 @@
  * Règles :
  *   - l'administrateur a toujours tous les droits ; lui seul règle les accès et approuve une annonce ;
  *   - un compte jamais réglé garde le fonctionnement d'origine de son rôle (ANNONCES_ACCESS_DEFAULTS) ;
- *   - « Répertoire des clients » n'a de sens qu'avec « Messages aux clients » ;
+ *   - « Répertoire des clients » n'a de sens qu'avec « Statuts et messages » ;
  *   - un réglage s'applique dès la page suivante, sans reconnexion.
  * Stockage : paramètre « annonces_access » (JSON {id: [droits]}) de company_settings.
  */
@@ -17,7 +17,7 @@ require_once __DIR__ . '/settings.php';
 
 const ANNONCES_PERMS = [
     'flyers'     => ['label' => 'Flyers',                 'hint' => 'Préparer et partager les flyers. L\'approbation reste à l\'administrateur.', 'needs' => null],
-    'messages'   => ['label' => 'Messages aux clients',   'hint' => 'Préparer et envoyer des messages personnels. Chacun ne voit que les siens.', 'needs' => null],
+    'messages'   => ['label' => 'Statuts et messages',    'hint' => 'Publier des statuts WhatsApp et envoyer des messages personnels aux clients. Chacun ne voit que les siens.', 'needs' => null],
     'repertoire' => ['label' => 'Répertoire des clients', 'hint' => 'Rechercher les noms, téléphones et e-mails des clients enregistrés, et voir les messages de toute l\'équipe.', 'needs' => 'messages'],
 ];
 
@@ -98,7 +98,7 @@ function annonces_tabs(string $active): string
 {
     $tabs = array_filter([
         'flyers'   => annonces_can('flyers') ? ['annonces.php', 'image', 'Flyers'] : null,
-        'messages' => annonces_can('messages') ? ['client-messages.php', 'send', 'Messages aux clients'] : null,
+        'messages' => annonces_can('messages') ? ['client-messages.php', 'send', 'Statuts et messages'] : null,
         'acces'    => is_admin() ? ['annonces-acces.php', 'lock', 'Accès des employés'] : null,
     ]);
     if (count($tabs) < 2) {

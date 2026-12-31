@@ -5,6 +5,7 @@
  *   GET  ?q=jean                  clients du répertoire (20 au plus)      droit « Répertoire des clients »
  *   GET  ?all=1                   tous les clients joignables             droit « Répertoire des clients »
  *   POST op=sent  id, channel     note un message comme envoyé (conversation ouverte)
+ *   POST op=status occasion, texte  note un statut WhatsApp publié (texte complet, 700 caractères au plus)
  * Seuls le nom, le téléphone et l'e-mail sont renvoyés, jamais les pièces ni les numéros d'identité.
  */
 require_once __DIR__ . '/../includes/dashboard.php';
@@ -44,7 +45,15 @@ if (!is_post()) {
 if (empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], (string) ($_POST['csrf_token'] ?? ''))) {
     $reply(419, ['error' => 'La page a expiré : rechargez-la.']);
 }
-if (post('op') !== 'sent' || !isset(CM_CHANNELS[post('channel')])) {
+if (post('op') === 'status') {
+    $text = cm_text((string) ($_POST['texte'] ?? ''), CM_STATUS_MAX + 1, true);
+    if ($text === '' || mb_strlen($text) > CM_STATUS_MAX || !isset(CM_TEMPLATES[post('occasion')])) {
+        $reply(400, ['error' => 'Statut vide ou trop long.']);
+    }
+    cm_status_log(post('occasion'), $text, $user);
+    $reply(200, ['updated' => true]);
+}
+if (post('op') !== 'sent' || post('channel') === 'statut' || !isset(CM_CHANNELS[post('channel')])) {
     $reply(400, ['error' => 'Demande non reconnue.']);
 }
 $st = db_query("UPDATE client_messages SET status = 'sent', channel = ?, sent_at = ? WHERE id = ? AND created_by = ? AND status = 'prepared'",

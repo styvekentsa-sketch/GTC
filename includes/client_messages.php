@@ -18,8 +18,11 @@ const CM_REPEAT_DAYS = 60;    // « déjà reçu » : même message, même clien
 
 const CM_LINKS    = ['aucun' => 'Aucun lien', 'site' => 'Site GTC', 'avis' => 'Lien personnel pour donner son avis'];
 const CM_HELLOS   = ['Bonjour', 'Bonsoir', 'Hello'];
-const CM_CHANNELS = ['whatsapp' => 'WhatsApp', 'gmail' => 'Gmail', 'email' => 'E-mail', 'sms' => 'SMS', 'copie' => 'Copie'];
+const CM_CHANNELS = ['whatsapp' => 'WhatsApp', 'gmail' => 'Gmail', 'email' => 'E-mail', 'sms' => 'SMS', 'copie' => 'Copie', 'statut' => 'Statut WhatsApp'];
 const CM_GROUPES  = ['voeux' => 'Vœux', 'fetes' => 'Fêtes de l’année', 'religion' => 'Fêtes religieuses', 'relation' => 'Relation client', 'anglais' => 'En anglais'];
+
+const CM_STATUS_MAX = 700;                                   // longueur maximale d'un statut WhatsApp écrit
+const CM_STATUS_SKIP = ['anniversaire', 'relance'];          // modèles qui s'adressent à une seule personne
 
 /** Modèles : texte sans salutation, lien ni signature. {GTC} et {annee} sont remplacés par cm_templates(). */
 const CM_TEMPLATES = [
@@ -183,6 +186,18 @@ function cm_prepare(array $m, array $recipients, array $user): int
         throw $e;
     }
     return count($recipients);
+}
+
+/** Statut WhatsApp publié (ouvert dans WhatsApp) : noté dans l'historique. Un second clic sur le même texte ne compte pas. */
+function cm_status_log(string $occasion, string $text, array $user): void
+{
+    $last = db_one("SELECT message, sent_at FROM client_messages WHERE created_by = ? AND channel = 'statut' ORDER BY id DESC LIMIT 1", [(int) $user['id']]);
+    if ($last && $last['message'] === $text && strtotime((string) $last['sent_at']) > time() - 600) {
+        return;
+    }
+    db_query('INSERT INTO client_messages (client_name, client_phone, client_email, occasion, subject, message, status, channel, created_by, created_by_name, created_at, sent_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ['Statut WhatsApp', '', '', $occasion, '', $text, 'sent', 'statut', (int) $user['id'], (string) $user['name'], db_now(), db_now()]);
 }
 
 /** Supprime des messages ; le lien d'avis d'un message jamais envoyé ni ouvert disparaît avec lui. */

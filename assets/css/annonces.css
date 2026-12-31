@@ -274,6 +274,15 @@
   .cm-access td:not(:first-child) { text-align: right; }
 }
 
+.cm-views { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 1.5rem; }
+.an-option[aria-current="page"] { border-color: var(--blue); background: var(--blue-soft); box-shadow: inset 0 0 0 1px var(--blue); }
+.cm-status { position: relative; display: grid; place-items: center; width: min(100%, 300px); aspect-ratio: 9 / 16; margin: 0 auto; padding: 2rem 1.25rem; border-radius: 18px; background: #0B3D91; color: #FFFFFF; overflow: auto; }
+.cm-status__bar { position: absolute; top: 12px; left: 14px; right: 14px; height: 3px; border-radius: 2px; background: #FFFFFF; opacity: 0.8; }
+.cm-status__text { width: 100%; font-size: 1rem; line-height: 1.45; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm-status.is-long .cm-status__text { font-size: 0.8125rem; }
+.cm-count { margin-top: 0.75rem; text-align: center; }
+.cm-submit[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+
 /* 7. Mobile ------------------------------------------------------------------------------------------------------- */
 @media (max-width: 1100px) {
   .an-grid, .an-studio { grid-template-columns: minmax(0, 1fr); }
