@@ -2,9 +2,9 @@
 /**
  * Affichage des images envoyées depuis le Dashboard, conservées hors du dossier du site (includes/uploads.php).
  *
- *   image.php?d=team|partners|brand&f=nom-du-fichier.jpg[&v=version]
+ *   image.php?d=team|partners|brand|annonces&f=nom-du-fichier.jpg[&v=version]
  *
- * Seuls les fichiers PNG / JPG des trois dossiers autorisés sont servis (nom vérifié, aucun chemin accepté).
+ * Seuls les fichiers PNG / JPG des dossiers autorisés (UPLOAD_LEGACY) sont servis (nom vérifié, aucun chemin accepté).
  * Adresse versionnée (&v=date de modification) : mise en cache longue par le navigateur.
  */
 require_once __DIR__ . '/includes/config.php';

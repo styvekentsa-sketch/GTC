@@ -24,6 +24,7 @@ data/*
 assets/img/brand/*
 !assets/img/brand/.htaccess
 assets/img/team/membre-*
+assets/img/annonces/visuel-*
 
 # --- Journaux ---
 *.log

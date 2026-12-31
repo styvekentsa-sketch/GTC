@@ -271,6 +271,10 @@ function db_ensure_schema(PDO $pdo): void
         // Liens d'invitation à donner son avis (dashboard/reviews.php → mon-avis.php, visite guidée du site)
         db_install_review_invites($pdo);
     }
+    if (!db_table_exists($pdo, 'annonces_journal')) {
+        // Annonces & Vœux Clients : campagne, planification et journal (dashboard/annonces.php, includes/annonces.php)
+        db_install_annonces($pdo);
+    }
     if (!db_column_exists($pdo, 'reviews', 'invite_id')) {
         // Avis déposé à la suite d'une invitation (taux de réponse des invitations)
         $pdo->exec('ALTER TABLE reviews ADD COLUMN invite_id ' . db_types()['fk'] . ' NULL');
@@ -1088,6 +1092,38 @@ function db_install_review_invites(PDO $pdo): void
         reviewed_at {$dt} NULL
     ){$suffix}");
     $pdo->exec('CREATE UNIQUE INDEX idx_review_invites_token ON review_invites (token)');
+}
+
+/**
+ * Annonces & Vœux Clients : contenu courant d'une campagne (data, plan : JSON) et journal de la section.
+ * annonces_journal.snapshot : contenu enregistré ou approuvé (historique des versions).
+ */
+function db_install_annonces(PDO $pdo): void
+{
+    ['pk' => $pk, 'fk' => $fk, 'dt' => $dt, 'suffix' => $suffix] = db_types();
+    $pdo->exec("CREATE TABLE IF NOT EXISTS annonces (
+        id {$pk},
+        slug VARCHAR(60) NOT NULL UNIQUE,
+        titre VARCHAR(120) NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'draft',
+        version INTEGER NOT NULL DEFAULT 1,
+        data TEXT NOT NULL,
+        plan TEXT NOT NULL,
+        updated_at {$dt} NOT NULL,
+        updated_by {$fk} NULL,
+        updated_by_name VARCHAR(100) NULL
+    ){$suffix}");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS annonces_journal (
+        id {$pk},
+        annonce_id {$fk} NOT NULL,
+        created_at {$dt} NOT NULL,
+        user_id {$fk} NULL,
+        user_name VARCHAR(100) NULL,
+        action VARCHAR(12) NOT NULL,
+        details VARCHAR(255) NOT NULL DEFAULT '',
+        snapshot TEXT NULL
+    ){$suffix}");
+    $pdo->exec('CREATE INDEX idx_annonces_journal ON annonces_journal (annonce_id, id)');
 }
 
 /**

@@ -19,6 +19,7 @@
 const UPLOAD_LEGACY = [
     'team'     => ['dir' => __DIR__ . '/../assets/img/team',     'url' => 'assets/img/team'],
     'partners' => ['dir' => __DIR__ . '/../assets/img/partners', 'url' => 'assets/img/partners'],
+    'annonces' => ['dir' => __DIR__ . '/../assets/img/annonces', 'url' => 'assets/img/annonces'],
     'brand'    => ['dir' => __DIR__ . '/../assets/img/brand',    'url' => 'assets/img/brand'],
 ];
 

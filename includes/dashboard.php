@@ -415,7 +415,7 @@ const DASH_FAMILIES = [
     'finance' => ['Caisse & change',        'blue',    ['invoices', 'closing', 'rates', 'simulator']],
     'docs'    => ['Documents & logistique', 'green',   ['commercial', 'courriers', 'shipments']],
     'kyc'     => ['Clients & conformité',   'indigo',  ['vault']],
-    'web'     => ['Site web',               'magenta', ['messages', 'reviews', 'team', 'partners']],
+    'web'     => ['Site web',               'magenta', ['messages', 'annonces', 'reviews', 'team', 'partners']],
     'admin'   => ['Administration',         'slate',   ['users', 'activity', 'sdrive', 'backups', 'settings']],
 ];
 
@@ -483,6 +483,7 @@ function dash_modules(): array
     }
     if (can_access_messages()) {
         $modules['messages'] = ['href' => 'messages.php', 'icon' => 'mail', 'label' => 'Messages', 'title' => 'Messages', 'desc' => 'Demandes reçues par le site', 'tone' => 'blue'];
+        $modules['annonces'] = ['href' => 'annonces.php', 'icon' => 'megaphone', 'label' => 'Annonces & Vœux', 'title' => 'Annonces & Vœux Clients', 'desc' => 'Préparer, valider et diffuser une annonce', 'tone' => 'blue'];
         $modules['reviews']  = ['href' => 'reviews.php', 'icon' => 'star', 'label' => 'Avis clients', 'title' => 'Avis clients', 'desc' => 'Modérer les avis déposés sur le site', 'tone' => 'magenta'];
     }
     if (is_admin()) {

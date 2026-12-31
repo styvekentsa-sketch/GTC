@@ -152,6 +152,13 @@ $kycPending = isset($modules['vault']) && vault_can('verify', $user)
     ? hub_count("SELECT COUNT(*) FROM clients WHERE review_status = 'pending' AND archived_at IS NULL") : 0;
 $shipActive = isset($modules['shipments']) ? hub_count("SELECT COUNT(*) FROM shipments WHERE status <> 'delivered'") : 0;
 $reviewsPending = isset($modules['reviews']) ? hub_count("SELECT COUNT(*) FROM reviews WHERE status = 'pending'") : 0;
+$annonce = isset($modules['annonces']) ? (string) (function (): string {
+    try {
+        return (string) db_value('SELECT status FROM annonces ORDER BY id DESC LIMIT 1');
+    } catch (Throwable) {
+        return '';
+    }
+})() : '';
 $lastBackup = null;
 if (isset($modules['backups'])) {
     try {
@@ -169,6 +176,7 @@ $counters = [
     'shipments'  => $shipActive ? [$shipActive . ' en cours', 'green'] : null,
     'vault'      => $kycPending ? [$kycPending . ' à valider', 'gold'] : null,
     'reviews'    => $reviewsPending ? [$reviewsPending . ' à modérer', 'gold'] : null,
+    'annonces'   => ['pending' => ['À valider', 'gold'], 'approved' => ['À publier', 'green']][$annonce] ?? null,
     'backups'    => $lastBackup === null ? null : ($lastBackup === 0 ? ['Aucune', 'red'] : [$backupAge === 0 ? 'Aujourd\'hui' : 'Il y a ' . $backupAge . ' j', $backupAge > 3 ? 'red' : 'muted']),
 ];
 
