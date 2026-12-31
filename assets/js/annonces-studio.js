@@ -2,6 +2,7 @@
  * Annonces & Vœux Clients — dessin du visuel dans un canevas (aperçus et export PNG).
  *
  * L'affiche validée est vectorielle, avec une composition par format : elle reste nette à toute définition.
+ * Les autres modèles et messages sont composés par annonces-modeles.js et annonces-formes.js.
  * Le fichier d'origine et les images envoyées sont des photos (pixels) : elles sont ajustées dans le format.
  *
  *   GTCStudio.draw(canvas, visuel, format, largeur)   → Promise<void>
@@ -9,6 +10,7 @@
  *
  * @typedef {'portrait'|'carre'|'banniere'|'large'} Format
  * @typedef {{source: 'valide'|'original'|'perso', ajust: 'contain'|'cover', marge: number, cadre: boolean,
+ *            modele: string, message: string, titre: string, texte: string, signe: string, motif: string, sansAnnee: boolean, annee: string,
  *            feux: boolean, serpentins: boolean, confettis: boolean, etoiles: boolean, ballons: boolean, guirlande: boolean,
  *            filigrane: 'aucun'|'interne'|'validation'}} Visuel
  */
@@ -67,12 +69,11 @@
 
   /* Feux d'artifice, placés dans les blancs de chaque format : [x, y (part de l'image), rayon (part du petit côté), couleurs] */
   var FEUX = {
-    portrait: [[0.12, 0.915, 0.19, 0], [0.89, 0.91, 0.205, 1], [0.5, 0.97, 0.12, 2], [0.1, 0.075, 0.18, 2], [0.9, 0.085, 0.2, 3], [0.5, 0.035, 0.09, 1], [0.05, 0.665, 0.13, 3], [0.96, 0.655, 0.12, 0]],
-    carre:    [[0.09, 0.89, 0.17, 0], [0.92, 0.88, 0.18, 1], [0.08, 0.11, 0.17, 2], [0.91, 0.1, 0.18, 3], [0.06, 0.62, 0.11, 3], [0.95, 0.6, 0.1, 0], [0.5, 0.985, 0.09, 2]],
-    banniere: [[0.045, 0.09, 0.17, 2], [0.95, 0.08, 0.17, 3], [0.07, 0.9, 0.25, 0], [0.31, 0.9, 0.18, 1], [0.52, 0.05, 0.13, 0], [0.6, 0.93, 0.15, 2], [0.945, 0.91, 0.19, 1], [0.3, 0.05, 0.11, 3]]
+    portrait: [[0.12, 0.915, 0.19, 0], [0.89, 0.91, 0.205, 1], [0.5, 0.97, 0.12, 2], [0.1, 0.075, 0.18, 2], [0.93, 0.065, 0.165, 3], [0.5, 0.035, 0.09, 1], [0.05, 0.665, 0.13, 3], [0.96, 0.655, 0.12, 0]],
+    carre:    [[0.09, 0.89, 0.17, 0], [0.92, 0.88, 0.18, 1], [0.08, 0.11, 0.17, 2], [0.91, 0.1, 0.18, 3], [0.06, 0.62, 0.11, 3], [0.95, 0.6, 0.1, 0], [0.5, 1, 0.075, 2]],
+    banniere: [[0.045, 0.09, 0.17, 2], [0.96, 0.06, 0.14, 3], [0.07, 0.9, 0.25, 0], [0.31, 0.9, 0.18, 1], [0.52, 0.05, 0.13, 0], [0.6, 0.93, 0.15, 2], [0.945, 0.91, 0.19, 1], [0.3, 0.05, 0.11, 3]]
   };
   FEUX.large = FEUX.banniere;
-  var FEUX_COULEURS = [['#1F6FD0', '#E5A50A'], ['#E5A50A', '#B8358E'], ['#18A558', '#1F6FD0'], ['#B8358E', '#18A558']];
 
   /** Tirage fixe : le dessin est toujours le même pour un format, l'aperçu est donc l'image partagée. */
   function dice(seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
@@ -82,7 +83,14 @@
     ctx.save();
     ctx.lineCap = 'round';
     FEUX[format].forEach(function (f) {
-      var x = f[0] * W, y = f[1] * H, R = f[2] * min, colors = FEUX_COULEURS[f[3]];
+      var x = f[0] * W, y = f[1] * H, R = f[2] * min, colors = [[FETE[0], FETE[3]], [FETE[3], FETE[2]], [FETE[1], FETE[0]], [FETE[2], FETE[1]]][f[3]];
+      if (zones !== ZONES[format]) {   // modèles composés : le feu s'arrête avant les textes
+        var free = Math.min.apply(null, zones.map(function (z) {
+          return Math.hypot(Math.max(z[0] * W - x, 0, x - z[2] * W), Math.max(z[1] * H - y, 0, y - z[3] * H));
+        })) - min * 0.012;
+        if (free < R * 0.4) return;
+        R = Math.min(R, free);
+      }
       [[1, 26, colors[0]], [0.56, 16, colors[1]]].forEach(function (ring) {
         var turn = rnd() * 6.28;
         for (var i = 0; i < ring[1]; i++) {
@@ -116,23 +124,39 @@
     banniere: [[0.1, 0.2, 0.44, 0.35], [0.05, 0.44, 0.49, 0.7], [0.51, 0.19, 0.53, 0.8], [0.56, 0.21, 0.95, 0.36], [0.55, 0.45, 0.97, 0.64], [0.61, 0.72, 0.9, 0.78]]
   };
   ZONES.large = ZONES.banniere;
-  var FETE = ['#1F6FD0', '#18A558', '#B8358E', '#E5A50A'];
+  /* Bleu, vert, magenta, or : plus clairs sur les modèles à fond sombre */
+  var PALETTES = { clair: ['#1F6FD0', '#18A558', '#B8358E', '#E5A50A'], sombre: ['#6FB1FF', '#6BDB9B', '#F08CCB', '#FFD15C'], mixte: ['#4C9BF0', '#2DB56A', '#E05BB0', '#F0B429'] };
+  var FETE = PALETTES.clair, zones = [];   // réglés avant chaque dessin (decorate)
+
+  /** Décorations cochées, dessinées sur le fond ; taken : zones du logo et des textes. */
+  function decorate(ctx, W, H, format, v, taken, palette) {
+    zones = taken;
+    FETE = PALETTES[palette];
+    Object.keys(DECORS).forEach(function (k) {
+      if (!v[k]) return;
+      ctx.save();
+      DECORS[k](ctx, W, H, format);
+      ctx.restore();
+    });
+  }
+  /** Vrai si le rectangle (parts de l'image) touche un texte ou le logo. */
+  function covers(x0, y0, x1, y1) { return zones.some(function (z) { return x1 > z[0] && x0 < z[2] && y1 > z[1] && y0 < z[3]; }); }
 
   /** Points répartis au hasard, hors des textes et à distance les uns des autres. */
-  function scatter(rnd, W, H, format, count, pad, gap) {
+  function scatter(rnd, W, H, count, pad, gap) {
     var out = [];
     for (var tries = 0; out.length < count && tries < count * 60; tries++) {
       var x = rnd() * W, y = rnd() * H;
-      var busy = ZONES[format].some(function (z) { return x > z[0] * W - pad && x < z[2] * W + pad && y > z[1] * H - pad && y < z[3] * H + pad; })
+      var busy = zones.some(function (z) { return x > z[0] * W - pad && x < z[2] * W + pad && y > z[1] * H - pad && y < z[3] * H + pad; })
         || out.some(function (p) { return Math.hypot(p.x - x, p.y - y) < gap; });
       if (!busy) out.push({ x: x, y: y });
     }
     return out;
   }
 
-  function confettis(ctx, W, H, format) {
+  function confettis(ctx, W, H) {
     var u = Math.min(W, H) / 1080, rnd = dice(91);
-    scatter(rnd, W, H, format, 130, 20 * u, 34 * u).forEach(function (p, i) {
+    scatter(rnd, W, H, 130, 20 * u, 34 * u).forEach(function (p, i) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(rnd() * 6.28);
@@ -146,11 +170,11 @@
     });
   }
 
-  function etoiles(ctx, W, H, format) {
+  function etoiles(ctx, W, H) {
     var u = Math.min(W, H) / 1080, rnd = dice(45);
-    scatter(rnd, W, H, format, 34, 34 * u, 92 * u).forEach(function (p, i) {
+    scatter(rnd, W, H, 34, 34 * u, 92 * u).forEach(function (p, i) {
       var thin = i % 3 === 1, tips = thin ? 4 : 5, R = (i % 4 ? 15 + rnd() * 11 : 30 + rnd() * 10) * u, turn = thin ? 0 : rnd() * 0.8 - 0.4;
-      ctx.fillStyle = i % 6 === 5 ? '#1F6FD0' : i % 2 ? '#F2BC2B' : '#E5A50A';
+      ctx.fillStyle = i % 6 === 5 ? FETE[0] : i % 2 ? '#F2BC2B' : FETE[3];
       ctx.beginPath();
       for (var k = 0; k < tips * 2; k++) {
         var a = turn - 1.5708 + k * Math.PI / tips, r = k % 2 ? R * (thin ? 0.22 : 0.44) : R;
@@ -170,7 +194,8 @@
   BALLONS.large = BALLONS.banniere;
   function ballons(ctx, W, H, format) {
     var min = Math.min(W, H);
-    BALLONS[format].forEach(function (b, i) {   // ficelles d'abord, derrière tous les ballons
+    var list = BALLONS[format].filter(function (b) { var rx = b[2] * min / W, ry = b[2] * min / H; return !covers(b[0] - rx, b[1] - ry * 1.1, b[0] + rx, b[1] + ry * 1.36); });
+    list.forEach(function (b, i) {   // ficelles d'abord, derrière tous les ballons
       var x = b[0] * W, y = b[1] * H, r = b[2] * min, side = i % 2 ? 1 : -1;
       ctx.strokeStyle = '#A9B4C2';
       ctx.lineWidth = min * 0.0022;
@@ -179,7 +204,7 @@
       ctx.bezierCurveTo(x + side * r * 0.5, y + r * 2, x - side * r * 0.5, y + r * 2.8, x, Math.max(H, y + r * 4));
       ctx.stroke();
     });
-    BALLONS[format].forEach(function (b) {
+    list.forEach(function (b) {
       var x = b[0] * W, y = b[1] * H, r = b[2] * min;
       ctx.fillStyle = FETE[b[3]];
       ctx.beginPath();   // corps, puis nœud
@@ -199,11 +224,16 @@
     });
   }
 
+  function CORD() { return FETE === PALETTES.clair ? '#4A5668' : '#C3CDDB'; }
   /** Guirlande lumineuse accrochée en haut de l'image. */
-  function guirlande(ctx, W, H) {
-    var min = Math.min(W, H), n = W / H > 1.3 ? 4 : 3, span = W / n, drop = min * 0.062, r = min * 0.0125, k = 0;
-    var y0 = min * 0.012;
-    ctx.strokeStyle = '#4A5668';
+  function guirlande(ctx, W, H, format) {
+    var min = Math.min(W, H), n = W / H > 1.3 ? 4 : 3, span = W / n, low = format === 'carre', k = 0;
+    var y0 = min * 0.01, drop = min * (low ? 0.028 : 0.062), r = min * (low ? 0.0095 : 0.0125);   // carré : le logo est plus haut
+    if (zones !== ZONES[format]) {   // modèles composés : la guirlande reste au-dessus du premier élément
+      var room = Math.min.apply(null, zones.map(function (z) { return z[1]; })) * H / (y0 + drop + r * 3.5);
+      if (room < 1) { drop *= room; r *= Math.max(room, 0.5); }
+    }
+    ctx.strokeStyle = CORD();
     ctx.lineWidth = min * 0.0032;
     ctx.beginPath();
     for (var s = 0; s < n; s++) {
@@ -223,7 +253,7 @@
         ctx.beginPath();
         ctx.ellipse(x, y + r * 2.1, r, r * 1.4, 0, 0, 6.2832);
         ctx.fill();
-        ctx.fillStyle = '#4A5668';
+        ctx.fillStyle = CORD();
         ctx.fillRect(x - r * 0.45, y, r * 0.9, r * 0.9);
       }
     }
@@ -240,6 +270,7 @@
     var min = Math.min(W, H), amp = min * 0.0165, wave = min * 0.062;
     ctx.lineCap = 'round';
     SERPENTINS[format].forEach(function (s, i) {
+      if (covers(s[0] - amp / W, 0, s[0] + amp / W, s[1])) return;
       var end = s[1] * H, last = null;
       ctx.strokeStyle = FETE[s[2]];
       for (var y = -wave * 0.3 * (i % 3); y <= end; y += min * 0.0022) {
@@ -262,7 +293,8 @@
   function draw(canvas, v, format, width) {
     var f = FORMATS[format], turn = canvas._turn = (canvas._turn || 0) + 1;
     var font = MARKS[v.filigrane] && document.fonts ? document.fonts.load('700 40px Inter').catch(function () {}) : null;
-    return Promise.all([load(urlFor(v, format)), font]).then(function (r) {
+    var original = v.source !== 'valide' || GTCModeles.isOriginal(v);
+    return Promise.all([original ? load(urlFor(v, format)) : GTCModeles.load(), font]).then(function (r) {
       if (turn !== canvas._turn) return;   // un dessin plus récent a été demandé
       var img = r[0], W = Math.round(width), H = Math.round(width * f.h / f.w), ctx = canvas.getContext('2d');
       canvas.width = W;
@@ -272,15 +304,21 @@
       ctx.fillRect(0, 0, W, H);
 
       var m = Math.min(W, H) * v.marge / 100;
-      var box = fit(img.naturalWidth, img.naturalHeight, m, m, W - 2 * m, H - 2 * m, v.source !== 'valide' && v.ajust === 'cover');
-      var decors = Object.keys(DECORS).filter(function (k) { return v[k]; });
-      decors.forEach(function (k) { ctx.save(); DECORS[k](ctx, W, H, format); ctx.restore(); });
+      var box = fit(original ? img.naturalWidth : W, original ? img.naturalHeight : H, m, m, W - 2 * m, H - 2 * m, v.source !== 'valide' && v.ajust === 'cover');
+      if (original) decorate(ctx, W, H, format, v, ZONES[format], 'clair');
       ctx.save();
       ctx.beginPath();
       ctx.rect(m, m, W - 2 * m, H - 2 * m);
       ctx.clip();
-      if (decors.length) ctx.globalCompositeOperation = 'darken';   // le blanc de l'affiche laisse voir les décorations, le texte reste devant
-      ctx.drawImage(img, box.x, box.y, box.w, box.h);
+      if (original) {
+        // le blanc de l'affiche laisse voir les décorations, le texte reste devant
+        if (Object.keys(DECORS).some(function (k) { return v[k]; })) ctx.globalCompositeOperation = 'darken';
+        ctx.drawImage(img, box.x, box.y, box.w, box.h);
+      } else {
+        ctx.translate(box.x, box.y);
+        ctx.scale(box.s, box.s);
+        GTCModeles.paint(ctx, W, H, v, function (taken, palette) { decorate(ctx, W, H, format, v, taken, palette); });
+      }
       ctx.restore();
 
       if (v.cadre) {   // deux filets aux couleurs de l'affiche, dans la marge

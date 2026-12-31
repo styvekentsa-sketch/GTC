@@ -34,11 +34,13 @@
   function setImage(url) { if (url) Studio.setSources({ perso: url }); }
 
   Studio.setSources(B.posters);
+  window.GTCModeles.setup({ poster: B.posters.portrait, fonts: B.fonts, messages: B.messages });
   setImage(state.image);
   try {
     var local = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (local && local.version === state.version && JSON.stringify(local.data) !== JSON.stringify(data)) {
       data = local.data;
+      data.visuel = Object.assign(clone(state.data.visuel), data.visuel);   // réglages ajoutés depuis ce brouillon
       setImage(local.image);
       $('[data-draft-notice]').hidden = false;
     } else if (local) {
@@ -331,7 +333,10 @@
   }
   function fileName(format, scale) {
     var f = Studio.FORMATS[format];
-    return 'gtc-voeux-' + data.vars.annee + '-' + format + '-' + f.w * scale + 'x' + f.h * scale + (data.visuel.filigrane !== 'aucun' ? '-apercu' : '') + '.png';
+    var v = data.visuel, model = v.source === 'valide' && v.modele !== 'classique' ? '-' + v.modele : '';
+    var motif = v.message === 'perso' ? v.motif : (B.messages[v.message] || {}).motif;   // vœux : l'année ; autre événement : son nom
+    var event = v.source !== 'valide' || !motif || motif === 'annee' ? 'voeux' + (v.source === 'valide' && !window.GTCModeles.showsYear(v) ? '' : '-' + (v.source === 'valide' ? v.annee : data.vars.annee)) : v.message === 'perso' ? 'flyer' : v.message;
+    return 'gtc-' + event + model + '-' + format + '-' + f.w * scale + 'x' + f.h * scale + (data.visuel.filigrane !== 'aucun' ? '-apercu' : '') + '.png';
   }
   function exportFormats(formats) {
     var scale = +$('[data-scale]').value, v = clone(data.visuel);
@@ -419,6 +424,75 @@
       }).finally(renderStudio);
     });
   });
+  /* Modèle et message du flyer : les choisir revient au « Modèle GTC » si une autre image était affichée. */
+  function choose(k, value) { data.visuel[k] = value; data.visuel.source = 'valide'; wantUpload = false; changed(); renderStudio(); }
+  $$('[data-modele]').forEach(function (b) { b.addEventListener('click', function () { choose('modele', b.dataset.modele); }); });
+  $$('[data-message]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      choose('message', b.dataset.message);
+      if (b.dataset.message === 'perso' && !data.visuel.texte) $('#an-texte').focus();
+    });
+  });
+  /* Groupes de messages : on ouvre celui du message choisi. */
+  function groupOf(key) { return (B.messages[key] || { groupe: 'perso' }).groupe; }
+  function showGroup(name) {
+    press('groupe', name);
+    $$('[data-message]').forEach(function (b) { b.hidden = b.dataset.groupe !== name; });
+  }
+  /* « Modifier ce message » : le message choisi devient le point de départ de « Mon message ». */
+  $('[data-own-copy] button').addEventListener('click', function () {
+    var v = data.visuel, m = B.messages[v.message] && window.GTCModeles.message(v);
+    if (!m) return;
+    if (v.texte && !Object.keys(B.messages).some(function (k) { return B.messages[k].texte === v.texte.replace(/20[2-9]\d/g, '2027') || B.messages[k].annuel === v.texte; })
+      && !window.confirm('Remplacer le texte que vous aviez écrit dans « Mon message » ?')) return;
+    v.titre = m.titre;
+    v.texte = m.texte;
+    v.signe = m.signature;
+    v.motif = B.messages[v.message].motif;
+    choose('message', 'perso');
+    $('#an-texte').focus();
+  });
+  $$('[data-own-field]').forEach(function (f) { f.addEventListener('input', function () { choose(f.dataset.ownField, f.value); }); });
+
+  /* Année affichée : appliquée dès qu'elle est complète ; une saisie incomplète est annulée en quittant le champ. */
+  var yearInput = $('[data-annee]');
+  yearInput.addEventListener('input', function () { if (/^20[2-9]\d$/.test(yearInput.value)) choose('annee', yearInput.value); });
+  yearInput.addEventListener('change', function () {
+    if (yearInput.value === data.visuel.annee) return;
+    yearInput.value = data.visuel.annee;
+    toast('Choisissez une année entre 2020 et 2099.', 'error');
+  });
+  $('[data-sans-annee]').addEventListener('change', function (e) { choose('sansAnnee', e.target.checked); });
+
+  /** Vignettes des modèles, avec le message choisi (redessinées seulement quand il change). */
+  var thumbKey = '', thumbTimer = 0, openFor = '';
+  function renderModels() {
+    var v = data.visuel, on = v.source === 'valide' && !wantUpload;
+    $$('[data-modele]').forEach(function (b) { b.setAttribute('aria-pressed', String(on && b.dataset.modele === v.modele)); });
+    $$('[data-message]').forEach(function (b) { b.setAttribute('aria-pressed', String(on && b.dataset.message === v.message)); });
+    $('[data-own]').hidden = !(on && v.message === 'perso');
+    $('[data-own-copy]').hidden = !(on && v.message !== 'perso');
+    if (openFor !== v.message) { openFor = v.message; showGroup(groupOf(v.message)); }
+    $$('[data-own-field]').forEach(function (f) { if (f.value !== v[f.dataset.ownField]) f.value = v[f.dataset.ownField]; });
+    $('[data-sans-annee]').checked = yearInput.disabled = v.sansAnnee;
+    $('[data-annee-texte]').textContent = v.annee;
+    if (yearInput !== document.activeElement) yearInput.value = v.annee;
+    $$('[data-message-text]').forEach(function (s) {   // le texte montré est celui du flyer : avec ou sans année
+      var m = window.GTCModeles.message({ modele: v.modele, sansAnnee: v.sansAnnee, annee: v.annee, message: s.parentNode.dataset.message });
+      s.textContent = m.titre + '. ' + m.texte;
+    });
+    $('[data-campaign]').textContent = v.source !== 'valide' ? 'Annonces et vœux' : v.message === 'perso' ? v.titre || 'Mon message' : B.messages[v.message].motif !== 'annee' ? B.messages[v.message].nom
+      : 'Bonne année' + (window.GTCModeles.showsYear(v) ? ' ' + v.annee : '');
+    var key = JSON.stringify([v.sansAnnee, v.annee, v.message, v.message === 'perso' ? [v.titre, v.texte, v.signe, v.motif] : 0]);
+    if (key === thumbKey) return;
+    thumbKey = key;
+    clearTimeout(thumbTimer);
+    thumbTimer = setTimeout(function () {
+      $$('[data-modele]').forEach(function (b) {
+        Studio.draw($('canvas', b), { source: 'valide', ajust: 'contain', marge: 0, cadre: false, filigrane: 'aucun', modele: b.dataset.modele, message: v.message, titre: v.titre, texte: v.texte, signe: v.signe, motif: v.motif, sansAnnee: v.sansAnnee, annee: v.annee }, 'portrait', 330).catch(fail);
+      });
+    }, 150);
+  }
   function setVisuel(k, v) { data.visuel[k] = v; changed(); renderStudio(); }
   $('[data-marge]').addEventListener('input', function (e) { setVisuel('marge', +e.target.value); });
   $('[data-cadre]').addEventListener('change', function (e) { setVisuel('cadre', e.target.checked); });
@@ -432,6 +506,7 @@
   var wantUpload = false;
   function renderStudio() {
     var v = data.visuel, scale = +$('[data-scale]').value, f = Studio.FORMATS[v.ratio], size = $('[data-studio-size]');
+    renderModels();
     press('ratio', v.ratio);
     press('source', wantUpload ? 'perso' : v.source);
     press('ajust', v.ajust);
@@ -440,9 +515,9 @@
     $('[data-upload]').hidden = !(wantUpload || v.source === 'perso');
     $('[data-ajust]').hidden = v.source === 'valide';
     $('[data-upload-label]').textContent = v.fichier ? 'Remplacer l\'image' : 'Choisir une image';
-    $('[data-source-hint]').textContent = (v.source === 'valide' ? 'Affiche redessinée d\'après le fichier validé, recomposée pour chaque format et nette à toute taille.'
+    $('[data-source-hint]').textContent = (v.source === 'valide' ? 'Modèle et message choisis plus haut, nets à toute taille.'
       : v.source === 'original' ? 'Image reçue, 763 × 1080 pixels.' : v.nom)
-      + (v.source !== 'perso' && data.vars.annee !== B.posterYear ? ' Attention : cette affiche porte l\'année ' + B.posterYear + '.' : '');
+      + (v.source === 'original' && v.annee !== B.posterYear ? ' Attention : cette affiche porte l\'année ' + B.posterYear + '.' : '');
     $('[data-marge]').value = v.marge;
     $('[data-marge-out]').textContent = v.marge + ' %';
     $('[data-cadre]').checked = v.cadre;
@@ -464,6 +539,7 @@
     var name = b.parentNode.dataset.seg, value = b.dataset.value;
     if (name.indexOf('pv-') === 0) { preview[name.slice(3)] = value; press(name, value); renderPreview(); return; }
     if (name === 'send') { CHANNELS[channel].format = value; renderSend(); return; }
+    if (name === 'groupe') { showGroup(value); return; }
     if (name === 'histo') { press(name, value); $('[data-journal]').hidden = value !== 'journal'; $('[data-versions]').hidden = value !== 'versions'; return; }
     if (name === 'source') {
       wantUpload = value === 'perso' && !data.visuel.fichier;

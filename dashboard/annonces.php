@@ -1,6 +1,6 @@
 <?php
 /**
- * Annonces & Vœux Clients — préparer, faire valider et diffuser une annonce (campagne « Bonne année 2027 »).
+ * Annonces & Vœux Clients — préparer, faire valider et diffuser une annonce (vœux de fin d'année et événements de toute l'année).
  *
  *   1. Statut et étapes : Brouillon → En attente de validation → Approuvé → Publié
  *   2. Trois options synchronisées : institutionnelle, courte, chaleureuse — éditeur à gauche, aperçu à droite
@@ -36,6 +36,11 @@ $boot = [
                     'banniere' => $img('voeux-2027-banniere.svg'), 'large' => $img('voeux-2027-large.svg'),
                     'original' => $img('voeux-2027-original.jpg')],
     'posterYear' => '2027',
+    'messages'   => ANNONCE_MESSAGES,
+    'fonts'      => array_map(fn ($f) => ['family' => $f[0], 'weight' => $f[1], 'style' => $f[2], 'url' => asset_url('assets/fonts/' . $f[3], site_root())], [
+        ['GTC Montserrat', '400', 'normal', 'montserrat-400.woff2'], ['GTC Montserrat', '600', 'normal', 'montserrat-600.woff2'], ['GTC Montserrat', '800', 'normal', 'montserrat-800.woff2'],
+        ['GTC Playfair', '500', 'italic', 'playfair-500-italic.woff2'],
+    ]),
     'pages'      => ['facebook' => GTC_SOCIAL['facebook'] ?? ''],
 ];
 $options = [
@@ -72,7 +77,7 @@ dash_header('Annonces & Vœux Clients', 'annonces', ['assets/css/annonces.css'])
     <script>try { if (localStorage.getItem('gtc.annonces.theme') === 'dark') document.documentElement.classList.add('an-dark'); } catch (e) { /* stockage indisponible */ }</script>
     <div class="an-status__top">
         <div>
-            <h2 class="an-status__title" id="an-campagne">Bonne année 2027 <span data-status-badge></span></h2>
+            <h2 class="an-status__title" id="an-campagne"><span data-campaign>Annonces et vœux</span> <span data-status-badge></span></h2>
             <p class="cell-sub" data-saved></p>
         </div>
         <div class="an-status__actions">
@@ -95,8 +100,44 @@ dash_header('Annonces & Vœux Clients', 'annonces', ['assets/css/annonces.css'])
 <!-- ==================== ENVOYER ==================== -->
 <section class="panel an-send" aria-labelledby="an-envoyer">
     <h2 class="panel__title" id="an-envoyer"><?= icon('send') ?> Envoyer l'annonce</h2>
-    <p class="cell-sub">Choisissez un réseau : seul le flyer est partagé, en image.</p>
-    <div class="an-nets" role="group" aria-label="Réseau">
+    <p class="cell-sub">Choisissez un modèle, un message, puis un réseau : seul le flyer est partagé, en image.</p>
+    <h3 class="an-send__title" id="an-modele">Modèle de flyer</h3>
+    <?php foreach ([['Avec le logo GTC, sans année : utilisables chaque année', array_diff_key(ANNONCE_MODELES, array_flip(ANNONCE_MODELES_2027))],
+                    ['Avec l’année pour les vœux', array_intersect_key(ANNONCE_MODELES, array_flip(ANNONCE_MODELES_2027))]] as $i => [$title, $models]): ?>
+    <p class="an-models__title" id="an-modele-<?= $i ?>"><?= e($title) ?></p>
+    <div class="an-models" role="group" aria-labelledby="an-modele an-modele-<?= $i ?>">
+        <?php foreach ($models as $key => $name): ?>
+            <button type="button" class="an-model" data-modele="<?= e($key) ?>" aria-pressed="false"><canvas width="270" height="360" aria-hidden="true"></canvas><span><?= e($name) ?></span></button>
+        <?php endforeach; ?>
+    </div>
+    <?php endforeach; ?>
+    <div class="an-year">
+        <label class="an-year__field" for="an-annee">Année affichée <input type="number" id="an-annee" min="2020" max="2099" step="1" inputmode="numeric" data-annee></label>
+        <label class="check"><input type="checkbox" data-sans-annee> <span>Retirer aussi « <span data-annee-texte>2027</span> » de ces six modèles</span></label>
+    </div>
+
+    <h3 class="an-send__title" id="an-message">Message</h3>
+    <?= an_segment('groupe', 'Occasion', ANNONCE_GROUPES + ['perso' => 'Mon message'], 'voeux') ?>
+    <div class="an-messages" role="group" aria-labelledby="an-message">
+        <?php foreach (ANNONCE_MESSAGES as $key => $m): ?>
+            <button type="button" class="an-message" data-message="<?= e($key) ?>" data-groupe="<?= e($m['groupe']) ?>" aria-pressed="false"><strong><?= e($m['nom']) ?></strong><span data-message-text><?= e($m['titre'] . '. ' . $m['texte']) ?></span></button>
+        <?php endforeach; ?>
+        <button type="button" class="an-message" data-message="perso" data-groupe="perso" aria-pressed="false"><strong>Mon message</strong><span>Écrivez votre propre titre et votre propre texte.</span></button>
+    </div>
+    <p class="an-edit" data-own-copy hidden><button type="button" class="btn btn--ghost btn--sm"><?= icon('edit') ?> <span>Modifier ce message</span></button></p>
+    <div class="an-own form" data-own hidden>
+        <div class="form-grid">
+            <div class="field"><label for="an-titre">Titre</label><input type="text" id="an-titre" maxlength="40" data-own-field="titre"></div>
+            <div class="field"><label for="an-signe">Signature</label><input type="text" id="an-signe" maxlength="60" data-own-field="signe"></div>
+            <div class="field"><label for="an-motif">Dessin</label><select id="an-motif" data-own-field="motif">
+                <?php foreach (ANNONCE_MOTIFS as $key => $name): ?><option value="<?= e($key) ?>"><?= e($name) ?></option><?php endforeach; ?>
+            </select></div>
+        </div>
+        <div class="field"><label for="an-texte">Texte <small>(260 caractères au maximum)</small></label><textarea id="an-texte" rows="3" maxlength="260" data-own-field="texte"></textarea></div>
+    </div>
+
+    <h3 class="an-send__title" id="an-reseau">Réseau</h3>
+    <div class="an-nets" role="group" aria-labelledby="an-reseau">
         <?php foreach (ANNONCE_CANAUX as $key => $name): ?>
             <button type="button" class="an-net" data-channel="<?= e($key) ?>" aria-pressed="false"><?= brand_icon($key) ?><span><?= e($name) ?></span></button>
         <?php endforeach; ?>
@@ -236,7 +277,7 @@ dash_header('Annonces & Vœux Clients', 'annonces', ['assets/css/annonces.css'])
             <div class="field"><span class="an-label">Format</span>
                 <?= an_segment('ratio', 'Format', ['portrait' => 'Portrait 3:4', 'carre' => 'Carré 1:1', 'banniere' => 'Bannière 1200 × 628', 'large' => 'Écran 16:9'], 'portrait') ?></div>
             <div class="field"><span class="an-label">Image</span>
-                <?= an_segment('source', 'Image', ['valide' => 'Affiche validée', 'original' => 'Fichier d\'origine', 'perso' => 'Autre image'], 'valide') ?>
+                <?= an_segment('source', 'Image', ['valide' => 'Modèle GTC', 'original' => 'Fichier d\'origine', 'perso' => 'Autre image'], 'valide') ?>
                 <p class="field__hint" data-source-hint></p>
                 <div class="an-upload" data-upload hidden>
                     <label class="btn btn--ghost" for="an-file"><?= icon('image') ?> <span data-upload-label>Choisir une image</span></label>
@@ -270,7 +311,7 @@ dash_header('Annonces & Vœux Clients', 'annonces', ['assets/css/annonces.css'])
         <div class="form">
             <div class="field"><label for="an-date">Date et heure prévues <small>(heure de Douala, WAT, UTC+1)</small></label>
                 <input type="datetime-local" id="an-date" data-date aria-describedby="an-when">
-                <div class="an-vars"><button type="button" class="an-var" data-preset="2026-12-31T18:00">31/12/2026 à 18 h</button><button type="button" class="an-var" data-preset="2027-01-01T08:00">01/01/2027 à 8 h</button></div>
+                <div class="an-vars"><button type="button" class="an-var" data-preset="<?= date('Y') ?>-12-31T18:00">31/12/<?= date('Y') ?> à 18 h</button><button type="button" class="an-var" data-preset="<?= date('Y') + 1 ?>-01-01T08:00">01/01/<?= date('Y') + 1 ?> à 8 h</button></div>
                 <p class="field__hint" id="an-when" data-when></p></div>
             <p class="field__hint">La date sert de repère à l'équipe. La publication se fait à la main sur chaque réseau : rien n'est envoyé automatiquement.</p>
             <fieldset class="an-check"><legend>Avant de publier</legend>
@@ -291,6 +332,8 @@ dash_header('Annonces & Vœux Clients', 'annonces', ['assets/css/annonces.css'])
 </div>
 
 <script type="application/json" id="an-boot"><?= json_encode($boot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script src="<?= e(asset_url('assets/js/annonces-formes.js', site_root())) ?>" defer></script>
+<script src="<?= e(asset_url('assets/js/annonces-modeles.js', site_root())) ?>" defer></script>
 <script src="<?= e(asset_url('assets/js/annonces-studio.js', site_root())) ?>" defer></script>
 <script src="<?= e(asset_url('assets/js/annonces.js', site_root())) ?>" defer></script>
 <?php dash_footer();
