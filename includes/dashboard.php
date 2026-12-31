@@ -602,6 +602,7 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
     <?php foreach ($styles as $css): ?>
     <link rel="stylesheet" href="<?= e(asset_url($css, site_root())) ?>">
     <?php endforeach; ?>
+    <link rel="stylesheet" href="<?= e(asset_url('assets/css/dashboard-mobile.css', site_root())) ?>">
 </head>
 <body class="dash<?= $hub ? ' dash--hub' : '' ?><?= $embed ? ' dash--embed' : '' ?>" data-session="<?= e(session_identity()) ?>" data-session-name="<?= e($user['name'] ?? '') ?>"<?= $liveAttrs ?>>
 <?= dash_root_warning() ?>
@@ -721,6 +722,7 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
             </span>
         </a>
     </header>
+    <?= dash_mobile_nav($modules, $active, $hasHub) ?>
     <?php endif; ?>
 
     <!-- Notifications (messages de réussite) : assets/js/dashboard.js § 5 ; window.gtcToast(message, type) pour les scripts -->
@@ -743,6 +745,27 @@ function dash_header(string $title, string $active = '', array $styles = [], boo
             </div>
         <?php endforeach; ?>
     <?php
+}
+
+/**
+ * Téléphone : barre de navigation du bas (assets/css/dashboard-mobile.css). Accueil, les modules les plus utiles auxquels le
+ * compte a droit, la recherche et le menu complet (sur le Hub, qui montre déjà tous les modules : le compte).
+ */
+function dash_mobile_nav(array $modules, string $active, bool $hasHub): string
+{
+    $short = ['invoices' => 'Reçus', 'vault' => 'Clients', 'messages' => 'Messages', 'annonces' => 'Annonces', 'reviews' => 'Avis', 'commercial' => 'Factures'];
+    $keys  = array_slice(array_keys(array_intersect_key($short, $modules)), 0, $hasHub ? 2 : 3);
+    $link  = fn (string $href, string $ic, string $label, bool $on) => '<a href="' . e($href) . '" class="mnav__item"' . ($on ? ' aria-current="page"' : '') . '>' . icon($ic) . '<span>' . e($label) . '</span></a>';
+
+    $html = $hasHub ? $link('index.php', 'grid', 'Accueil', $active === 'index') : '';
+    foreach ($keys as $key) {
+        $html .= $link($modules[$key]['href'], $modules[$key]['icon'], $short[$key], $key === $active);
+    }
+    $html .= '<button type="button" class="mnav__item" data-gs-open aria-haspopup="dialog">' . icon('search') . '<span>Recherche</span></button>';
+    $html .= $active === 'index'
+        ? $link('settings.php', 'settings', 'Compte', false)
+        : '<button type="button" class="mnav__item" data-sidebar-open aria-controls="sidebar" aria-expanded="false">' . icon('menu') . '<span>Menu</span></button>';
+    return '<nav class="mnav" aria-label="Navigation rapide">' . $html . '</nav>';
 }
 
 function dash_footer(): void
@@ -835,6 +858,7 @@ function auth_layout_open(string $title, string $subtitle, ?string $heading = nu
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <link rel="stylesheet" href="<?= e(asset_url('assets/css/custom-select.css', site_root())) ?>">
     <link rel="stylesheet" href="<?= e(asset_url('assets/css/dashboard.css', site_root())) ?>">
+    <link rel="stylesheet" href="<?= e(asset_url('assets/css/dashboard-mobile.css', site_root())) ?>">
 </head>
 <body class="auth" data-session="">
 <?= dash_root_warning() ?>

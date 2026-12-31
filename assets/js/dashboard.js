@@ -19,11 +19,13 @@
   var sidebar  = document.getElementById('sidebar');
   var toggle   = document.getElementById('sidebar-toggle');
   var backdrop = document.getElementById('sidebar-backdrop');
+  var navMenu  = document.querySelector('[data-sidebar-open]');   // « Menu » de la barre du bas (téléphone)
 
   function setSidebar(open) {
     if (!sidebar || !toggle) return;
     sidebar.classList.toggle('is-open', open);
     toggle.setAttribute('aria-expanded', String(open));
+    if (navMenu) navMenu.setAttribute('aria-expanded', String(open));
     if (backdrop) backdrop.hidden = !open;
   }
 
@@ -32,6 +34,7 @@
       setSidebar(!sidebar.classList.contains('is-open'));
     });
   }
+  if (navMenu) navMenu.addEventListener('click', function () { setSidebar(true); });
   if (backdrop) backdrop.addEventListener('click', function () { setSidebar(false); });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') setSidebar(false);

@@ -219,6 +219,7 @@
 
 /* 8. Onglets, messages aux clients (client-messages.php) et accès (annonces-acces.php) ----------------------------- */
 .an-tabs { margin-bottom: 1.25rem; }
+.dash-content > script:first-child + * { margin-top: 0; }
 .an-tabs .chip { display: inline-flex; align-items: center; gap: 0.5rem; }
 .cm-col { display: grid; gap: 1.5rem; }
 .cm-col > .panel, .an-grid > .an-preview { margin: 0; }

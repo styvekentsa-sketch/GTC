@@ -1,0 +1,136 @@
+/* ==========================================================================
+   Dashboard sur téléphone (moins de 768 px) — chargé après les autres feuilles de style (dash_header, auth_header).
+   1. Barre de navigation du bas   2. Barre du haut   3. Saisie   4. Boutons et lecture
+   5. Filtres et outils   6. Chiffres clés   7. Listes en cartes   8. Annonces et statuts
+   Rien ici ne s'applique à l'ordinateur ni à l'impression.
+   ========================================================================== */
+
+.mnav { display: none; }
+
+@media screen and (max-width: 767.98px) {
+  /* 1. Barre de navigation du bas : les pages les plus utiles sous le pouce (dash_mobile_nav, includes/dashboard.php) */
+  .mnav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    display: flex;
+    padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: 0 -6px 20px -12px rgb(15 23 42 / 0.25);
+  }
+  .mnav__item {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1875rem;
+    min-width: 0;
+    min-height: 52px;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text-muted);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mnav__item .icon { width: 22px; height: 22px; }
+  .mnav__item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mnav__item[aria-current="page"] { background: var(--blue-soft); color: var(--blue-dark); }
+  .mnav__item:active { background: var(--surface-hi); }
+  .mnav__item:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+  body:has(.mnav) .dash-main { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  body:has(.mnav) .live-toasts, body:has(.mnav) .box-tray { bottom: calc(74px + env(safe-area-inset-bottom)); }
+  body:has(.mnav) .access-bar.is-dirty { bottom: calc(61px + env(safe-area-inset-bottom)); }
+  /* Clavier ouvert : la barre laisse la place au champ en cours */
+  body:has(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]):focus, textarea:focus, [contenteditable="true"]:focus) .mnav { display: none; }
+
+  /* Menu complet : tout le panneau défile, rien n'est caché derrière le bas du menu */
+  .sidebar { overflow-y: auto; overscroll-behavior: contain; }
+  .sidebar__nav { flex: 0 0 auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+
+  /* 2. Barre du haut : titre entier ; menu, accueil et recherche sont dans la barre du bas */
+  .topbar { gap: 0.625rem; padding: 0.625rem 1rem; }
+  .dash-content, .dash-footer { padding-inline: 1rem; }
+  .dash-content { padding-top: 1rem; }
+  .dash-content > * + * { margin-top: 1rem; }
+  body:has(.mnav):not(.dash--hub) .topbar :is(.topbar__menu, .topbar__hub, .topbar__search) { display: none; }
+  .topbar > :not(.topbar__heading) { flex-shrink: 0; }
+  .topbar__heading { flex: 1; }
+  .topbar__heading .topbar__title { font-size: 1.1875rem; white-space: normal; overflow: visible; }
+
+  /* 3. Saisie : 16 px au moins, sinon l'iPhone agrandit la page dès qu'on touche un champ */
+  body.dash input:not([type="checkbox"], [type="radio"], [type="range"], .sim-amount),
+  body.dash textarea, body.dash select, body.dash .cselect__trigger, body.dash .rte__area, body.dash .xl-cell,
+  .auth-card .auth-input input:not([type="checkbox"]):not([type="hidden"]) { font-size: 16px; }
+  body.dash .field input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), body.dash .field select { min-height: 48px; }
+  body.dash select[name="indicatif"] { padding-left: 0.625rem; padding-right: 1.75rem; background-position: right 0.5rem center; }
+  /* Tableau de facture : désignation et montant visibles ensemble (il défile seulement si on ajoute des colonnes) */
+  .sheet--xl:not(:has(thead th:nth-child(4))) { min-width: 0; }
+  .sheet--xl .sheet__n { width: 34px; }
+  .sheet--xl .sheet__col--amount, .sheet--xl .sheet__amount { width: 132px; }
+  body.dash .xl-cell--head { padding-inline: 0.25rem; letter-spacing: 0; overflow-wrap: normal; }
+  .password-toggle { min-width: 44px; min-height: 44px; }
+
+  /* 4. Boutons faciles à toucher (44 px), petits textes lisibles (12 px au moins) */
+  .btn, .btn--sm, .icon-btn, .sidebar__link { min-height: 44px; }
+  .icon-btn { min-width: 44px; }
+  .sidebar__footer .sidebar__link { min-height: 44px; }
+  .dash-content .chip { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 0.875rem; font-size: 0.8125rem; }
+  .tabs__item, .an-seg button { min-height: 42px; }
+  .panel__link, .hx-alert__cta { display: inline-flex; align-items: center; min-height: 40px; }
+  .hx-glass { width: 44px; height: 44px; }
+  .dash-content .check { min-height: 40px; }
+  .link-strong { display: inline-flex; align-items: center; min-height: 40px; }
+  .cm-more > summary, .kyc-link__newlink { display: flex; align-items: center; min-height: 44px; }
+  .cm-more > summary::before { content: "+"; width: 1.25rem; font-size: 1.125rem; }
+  .cm-more[open] > summary::before { content: "–"; }
+  .hx-quick__btn { font-size: 0.8125rem; }
+  .an-var, .xl-btn, .xl-scope__btn, .kyc-mobile-btn, .rte__var, .box-sort, .box-crumb { min-height: 40px; }
+  .xl-btn--icon, .rte__btn { min-width: 40px; min-height: 40px; }
+  .table--stack td > a:not(.btn, .icon-btn, .link-strong) { display: inline-flex; align-items: center; min-height: 40px; }
+  body.dash :is(.badge, .chip__count, .avatar__initials, .hx-count, .hx-mini__day, .hx-printer__state, .hx-tile__tag, .stat__note, .vault-muted,
+    .sidebar__group, .sidebar__name small, .access-tag, .kyc-req, .box-kind, .vault-pending, .totals__item small, .sim-cur) { font-size: 0.75rem; }
+  body.dash--hub .dash-content small, .an-messages span, body.dash label small, .kyc-checklist small, .crop-side p, .vault-dialog__fine, .closing-pending__day small, .closing-th-sub { font-size: 0.75rem; }
+
+  /* 5. Filtres sur deux colonnes, boutons de page alignés */
+  .filters > .search { flex: 1 1 100%; }
+  .filters > select, .filters > .cselect, .filters > .filters__date { flex: 1 1 calc(50% - 0.75rem); width: auto; min-width: 0; }
+  .filters > select { padding-left: 0.75rem; text-overflow: ellipsis; }
+  .filters:has(select ~ select ~ select) > select:not(select ~ select) { flex-basis: 100%; }   /* 3 listes : la première seule, puis par deux */
+  .filters__date { flex-direction: column; align-items: stretch; }
+  .filters__date input { width: 100%; min-width: 0; padding-inline: 0.625rem; }
+  .toolbar { gap: 0.75rem; }
+  .toolbar > form, .toolbar__actions { width: 100%; }
+  .toolbar__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .toolbar__actions > .btn { flex: 1 1 auto; justify-content: center; text-align: center; }
+  .page-intro { font-size: 0.875rem; line-height: 1.5; }
+
+  /* 6. Chiffres clés sur deux colonnes */
+  .stats:not(.stats--compact), .stats.stats--summary:not(.stats--compact) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+  .stats:not(.stats--compact) .stat { flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 0.875rem; }
+  .stats:not(.stats--compact) .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .stats:not(.stats--compact) .stat__icon { width: 36px; height: 36px; font-size: 1.0625rem; }
+  .stats:not(.stats--compact) .stat__value { font-size: 1.375rem; }
+
+  /* 7. Listes en cartes : le menu « ⋮ » monte dans le coin, une ligne de moins par carte */
+  .table--stack tbody tr:has(> td.actions > .amenu:only-child) { position: relative; }
+  .table--stack tbody tr:has(> td.actions > .amenu:only-child) > td:first-child { padding-right: 3.25rem !important; min-height: 44px; }
+  .table--stack tbody tr > td.actions:has(> .amenu:only-child) { position: absolute; top: 0.5rem; right: 0.5rem; padding: 0; border: 0; }
+  /* La première case (nom, code…) devient le titre de la carte */
+  .table--stack tbody tr:has(> td.actions > .amenu:only-child) > td:first-child { justify-content: flex-start; padding-top: 0; padding-bottom: 0.625rem; text-align: left; font-size: 1rem; }
+  .table--stack tbody tr:has(> td.actions > .amenu:only-child) > td:first-child::before { content: none; }
+  .table--stack tbody tr:has(> td.actions > .amenu:only-child) > td:first-child :is(.cell-stack, .cell-sub, .member-cell) { justify-content: flex-start; text-align: left; }
+  .table--stack td::before { font-size: 0.8125rem; }
+  .panel:has(> .table-wrap > .table--stack) { padding-inline: 0.875rem; }
+
+  /* 8. Annonces et statuts */
+  .dash-content .an-models { display: grid; grid-template-columns: none; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: 30%; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 0.5rem; }
+  .an-models > * { scroll-snap-align: start; }
+  .cm-status { width: 100%; aspect-ratio: auto; min-height: 300px; }
+  .cm-views .an-option { min-height: 56px; }
+}
