@@ -51,6 +51,7 @@ const MESSAGE_ROLES = ['admin', 'secretaire'];
 const VAULT_ROLES = ['admin', 'conformite', 'agent'];   // rôles d'origine ; les droits réels sont réglés dans vault/acces.php
 
 require_once __DIR__ . '/cash_reminder.php';  // rappel « Caisse non clôturée » (fenêtre à la réouverture, bandeau)
+require_once __DIR__ . '/annonces_access.php'; // annonces_can() : accès à Annonces & Vœux par employé
 require_once __DIR__ . '/vault_access.php';   // vault_can() : droits GTC-Vault par rôle, réglés par l'administration
 
 /**
@@ -483,8 +484,10 @@ function dash_modules(): array
     }
     if (can_access_messages()) {
         $modules['messages'] = ['href' => 'messages.php', 'icon' => 'mail', 'label' => 'Messages', 'title' => 'Messages', 'desc' => 'Demandes reçues par le site', 'tone' => 'blue'];
-        $modules['annonces'] = ['href' => 'annonces.php', 'icon' => 'megaphone', 'label' => 'Annonces & Vœux', 'title' => 'Annonces & Vœux Clients', 'desc' => 'Préparer, valider et diffuser une annonce', 'tone' => 'blue'];
         $modules['reviews']  = ['href' => 'reviews.php', 'icon' => 'star', 'label' => 'Avis clients', 'title' => 'Avis clients', 'desc' => 'Modérer les avis déposés sur le site', 'tone' => 'magenta'];
+    }
+    if ($annonces = annonces_perms($user)) {   // accès réglé employé par employé (annonces-acces.php)
+        $modules['annonces'] = ['href' => in_array('flyers', $annonces, true) ? 'annonces.php' : 'client-messages.php', 'icon' => 'megaphone', 'label' => 'Annonces & Vœux', 'title' => 'Annonces & Vœux Clients', 'desc' => 'Flyers et messages personnels aux clients', 'tone' => 'blue'];
     }
     if (is_admin()) {
         $modules['team']     = ['href' => 'team.php',     'icon' => 'users',  'label' => 'Équipe',       'title' => 'Gestion d\'équipe', 'desc' => 'Membres affichés sur le site',  'tone' => 'green'];

@@ -275,6 +275,10 @@ function db_ensure_schema(PDO $pdo): void
         // Annonces & Vœux Clients : campagne, planification et journal (dashboard/annonces.php, includes/annonces.php)
         db_install_annonces($pdo);
     }
+    if (!db_table_exists($pdo, 'client_messages')) {
+        // Messages personnels aux clients : file d'envoi et historique (dashboard/client-messages.php)
+        db_install_client_messages($pdo);
+    }
     if (!db_column_exists($pdo, 'reviews', 'invite_id')) {
         // Avis déposé à la suite d'une invitation (taux de réponse des invitations)
         $pdo->exec('ALTER TABLE reviews ADD COLUMN invite_id ' . db_types()['fk'] . ' NULL');
@@ -1092,6 +1096,30 @@ function db_install_review_invites(PDO $pdo): void
         reviewed_at {$dt} NULL
     ){$suffix}");
     $pdo->exec('CREATE UNIQUE INDEX idx_review_invites_token ON review_invites (token)');
+}
+
+/** Messages personnels aux clients (includes/client_messages.php) : préparés puis envoyés un par un. */
+function db_install_client_messages(PDO $pdo): void
+{
+    ['pk' => $pk, 'fk' => $fk, 'dt' => $dt, 'suffix' => $suffix] = db_types();
+    $pdo->exec("CREATE TABLE IF NOT EXISTS client_messages (
+        id {$pk},
+        client_name VARCHAR(120) NOT NULL,
+        client_phone VARCHAR(20) NOT NULL,
+        client_email VARCHAR(150) NOT NULL,
+        occasion VARCHAR(30) NOT NULL,
+        subject VARCHAR(190) NOT NULL,
+        message TEXT NOT NULL,
+        invite_id {$fk} NULL,
+        status VARCHAR(12) NOT NULL,
+        channel VARCHAR(12) NULL,
+        created_by {$fk} NOT NULL,
+        created_by_name VARCHAR(100) NOT NULL,
+        created_at {$dt} NOT NULL,
+        sent_at {$dt} NULL
+    ){$suffix}");
+    $pdo->exec('CREATE INDEX idx_client_messages_user ON client_messages (created_by, status)');
+    $pdo->exec('CREATE INDEX idx_client_messages_occasion ON client_messages (occasion, created_at)');
 }
 
 /**

@@ -9,7 +9,7 @@
  * Statuts : draft → pending → approved → published. Seul un administrateur (Direction) approuve. Modifier le contenu
  * d'une annonce soumise, approuvée ou publiée la remet en brouillon : ce qui est approuvé est ce qui a été relu.
  * La publication sur les réseaux se fait à la main : la date prévue est un repère, rien n'est envoyé automatiquement.
- * Accès : Administrateur et Secrétaire / Accueil (MESSAGE_ROLES), comme les avis clients.
+ * Accès : droit « Flyers », réglé par l'administrateur (includes/annonces_access.php).
  */
 declare(strict_types=1);
 

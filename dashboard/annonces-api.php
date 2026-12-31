@@ -29,7 +29,7 @@ $user = current_user();
 if (!$user) {
     $reply(401, ['error' => 'Session expirée : reconnectez-vous. Vos textes restent gardés sur cet appareil.']);
 }
-if (!in_array($user['role'], MESSAGE_ROLES, true)) {
+if (!annonces_can('flyers', $user)) {
     $reply(403, ['error' => 'Accès refusé.']);
 }
 

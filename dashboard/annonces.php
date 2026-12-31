@@ -9,13 +9,13 @@
  *
  * Règles et contenu initial : includes/annonces.php · Enregistrement : annonces-api.php
  * Scripts : assets/js/annonces-studio.js (dessin du visuel), assets/js/annonces.js (éditeur, aperçus, statuts).
- * Accès : Administrateur et Secrétaire / Accueil (MESSAGE_ROLES) ; seul un administrateur approuve.
+ * Accès : droit « Flyers » (includes/annonces_access.php, réglé dans annonces-acces.php) ; seul un administrateur approuve.
  */
 require_once __DIR__ . '/../includes/dashboard.php';
 require_once __DIR__ . '/../includes/annonces.php';
 
 $user = require_login();
-require_roles(MESSAGE_ROLES);
+annonces_require('flyers');
 
 $img  = fn (string $file) => asset_url('assets/img/annonces/' . $file, site_root());
 $boot = [
@@ -71,6 +71,7 @@ function an_segment(string $name, string $label, array $choices, string $active)
 }
 
 dash_header('Annonces & Vœux Clients', 'annonces', ['assets/css/annonces.css']);
+echo annonces_tabs('flyers');
 ?>
 <!-- ==================== STATUT ==================== -->
 <section class="panel an-status" aria-labelledby="an-campagne">
