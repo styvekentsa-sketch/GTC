@@ -1060,6 +1060,9 @@ a.hx-kpi:focus-visible { outline: 3px solid color-mix(in srgb, var(--k) 45%, tra
 
 .btn--whatsapp { background: #25D366; color: #fff; border-color: #25D366; }
 .btn--whatsapp:hover { background: #1EBE5A; border-color: #1EBE5A; color: #fff; }
+/* Vrais logos des réseaux (includes/icons.php) */
+.icon.icon--brand { width: 1.5em; height: 1.5em; flex-shrink: 0; }
+.btn--whatsapp .icon--brand { border-radius: 50%; box-shadow: 0 0 0 1.5px #fff; }
 
 @media (max-width: 640px) {
   .thread__head { flex-direction: column; }
@@ -2849,23 +2852,13 @@ body.auth {
 .share-box__to { margin-top: 0.75rem; }
 .share-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  min-height: 44px; padding: 0.5rem 0.875rem; border: 1px solid transparent; border-radius: 10px;
-  font: inherit; font-size: 0.875rem; font-weight: 600; color: #fff; text-decoration: none; cursor: pointer;
-  transition: filter 0.15s ease, transform 0.15s ease;
+  min-height: 44px; padding: 0.5rem 0.875rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--anthracite); text-decoration: none; cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
 }
-.share-btn:hover { filter: brightness(0.93); color: #fff; }
+.share-btn:hover { border-color: var(--blue); color: var(--anthracite); }
 .share-btn:active { transform: translateY(1px); }
 .share-btn .icon { font-size: 1.1rem; }
-.share-btn--whatsapp { background: #25D366; }
-.share-btn--gmail    { background: #EA4335; }
-.share-btn--email    { background: #1F2630; }
-.share-btn--sms      { background: #0051A5; }
-.share-btn--telegram { background: #229ED9; }
-.share-btn--facebook { background: #1877F2; }
-.share-btn--native,
-.share-btn--copy     { background: var(--surface); border-color: var(--line); color: var(--anthracite); }
-.share-btn--native:hover,
-.share-btn--copy:hover { color: var(--anthracite); }
 .share-btn.is-done,
 .share-box [data-copy].is-done { background: var(--green); border-color: var(--green); color: #fff; }
 tr.is-highlight > td { background: rgba(0, 150, 71, 0.07); }

@@ -88,7 +88,7 @@ switch (post('op')) {
             if ($data['visuel'] !== $row['data']['visuel']) {
                 $parts[] = 'visuel';
             }
-            annonce_journal_add($id, $user, 'save', 'Modifié : ' . implode(', ', $parts)
+            annonce_journal_add($id, $user, 'save', implode(', ', $parts)
                 . ($row['status'] !== 'draft' ? ' (retour en brouillon, à valider de nouveau)' : ''), $data);
         }
         $reply(200, ['state' => annonce_public()]);
@@ -100,7 +100,7 @@ switch (post('op')) {
             db_query('UPDATE annonces SET plan = ? WHERE id = ?', [annonce_json($plan), $id]);
             if ($plan['date'] !== $row['plan']['date']) {
                 annonce_journal_add($id, $user, 'plan', $plan['date'] !== ''
-                    ? 'Publication prévue le ' . fdate($plan['date'], true) . ' (heure de Douala)' : 'Date de publication retirée');
+                    ? 'publication le ' . fdate($plan['date'], true) . ' (heure de Douala)' : 'date de publication retirée');
             }
         }
         $reply(200, ['state' => annonce_public()]);

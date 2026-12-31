@@ -37,7 +37,7 @@ $legalLinks = [
             <?php endif; ?>
 
             <a href="https://wa.me/<?= e(GTC_WHATSAPP) ?>" class="btn btn--accent btn--sm" target="_blank" rel="noopener">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5Z"/></svg>
+                <?= icon('whatsapp') ?>
                 Écrire sur WhatsApp
             </a>
         </div>

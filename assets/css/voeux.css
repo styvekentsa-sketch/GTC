@@ -1,0 +1,58 @@
+/* Carte de vœux interactive (voeux.php) : enveloppe, carte, réponses. Pensée d'abord pour le téléphone. */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { min-height: 100vh; background: #E9F0F8; color: #26303C; font: 400 1rem/1.6 Inter, system-ui, Arial, sans-serif; }
+a { color: inherit; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid #0051A5; outline-offset: 3px; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.confetti { position: fixed; inset: 0; z-index: 5; width: 100%; height: 100%; pointer-events: none; }
+.icon { width: 1.25em; height: 1.25em; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon--brand { width: 1.75em; height: 1.75em; }
+
+.act { display: flex; align-items: center; justify-content: center; gap: 0.625rem; width: 100%; min-height: 52px; padding: 0.625rem 1.125rem; border: 1px solid #C9D3E0; border-radius: 12px; background: #fff; color: #1F2630; font-weight: 600; text-align: center; text-decoration: none; }
+.act:hover { border-color: #0051A5; }
+.act--main { border-color: #0051A5; background: #0051A5; color: #fff; }
+.act--main:hover { background: #003F82; }
+
+.act--wa { border-color: #25D366; background: #E7FBEF; }
+.act--wa:hover { border-color: #0B7A3B; }
+
+/* Enveloppe */
+.cover { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 2.25rem; min-height: 100vh; min-height: 100svh; padding: 1.5rem; text-align: center; }
+.is-closed .cover { display: flex; }
+.is-closed .card { display: none; }
+.cover__from { font-size: 1.25rem; font-weight: 600; line-height: 1.45; color: #1F2630; transition: opacity 0.2s ease; }
+.is-opening .cover__from { opacity: 0; }
+.cover .act { max-width: 300px; }
+.envelope { position: relative; width: min(320px, 82vw); aspect-ratio: 3 / 2; border: 0; background: none; perspective: 900px; filter: drop-shadow(0 14px 22px rgba(15, 40, 80, 0.2)); }
+.envelope > span { position: absolute; inset: 0; border-radius: 10px; }
+.envelope__letter { background: #fff; transform: scaleX(0.92); transition: transform 0.55s ease 0.35s; }
+.envelope__front { background: #04479D; clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%); }
+.envelope__flap { background: #0B5BC0; clip-path: polygon(0 0, 100% 0, 50% 62%); transform-origin: top; transition: transform 0.45s ease; }
+.envelope__seal { position: absolute; left: 50%; top: 58%; width: 64px; height: 64px; border-radius: 50%; border: 3px solid #fff; background: #fff; transform: translate(-50%, -50%); transition: opacity 0.2s ease; animation: seal 1.8s ease-in-out infinite; }
+@keyframes seal { 50% { transform: translate(-50%, -50%) scale(1.08); } }
+.is-opening .envelope__flap { transform: rotateX(180deg); }
+.is-opening .envelope__seal { opacity: 0; animation: none; }
+.is-opening .envelope__letter { transform: scaleX(0.92) translateY(-46%); }
+
+/* Carte */
+.card { max-width: 560px; margin: 0 auto; background: #fff; outline: none; }
+.is-open .card { animation: rise 0.6s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(40px); } }
+.card__poster { display: block; width: 100%; height: auto; }
+.card__text { padding: 0.5rem 1.5rem 1rem; }
+.card__text p + p { margin-top: 1rem; }
+.card__text p { overflow-wrap: anywhere; }
+.card__block { display: grid; gap: 0.75rem; padding: 1.5rem; }
+.card__block h2 { font-size: 1.125rem; color: #1F2630; }
+.card__links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; padding: 0 1.5rem 1.5rem; }
+.card__links a { display: flex; align-items: center; gap: 0.625rem; min-height: 52px; padding: 0.625rem 0.875rem; border-radius: 12px; background: #EEF4FB; color: #003F82; font-size: 0.9375rem; font-weight: 600; line-height: 1.3; text-decoration: none; }
+.card__links a:hover { background: #DDE9F7; }
+.card__foot { display: grid; justify-items: center; gap: 1.25rem; padding: 1.5rem 1.5rem 2rem; border-top: 1px solid #E5E7EB; font-size: 0.875rem; text-align: center; color: #5B6B80; }
+.card__foot strong { color: #1F2630; }
+.social { display: flex; gap: 0.75rem; list-style: none; }
+.social__link { display: block; }
+.social__link .icon { display: block; width: 44px; height: 44px; }
+@media (min-width: 640px) { .is-open body, html:not(.is-closed) body { padding: 2rem 0; } .card { border-radius: 16px; overflow: hidden; box-shadow: 0 20px 45px -25px rgba(15, 40, 80, 0.4); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

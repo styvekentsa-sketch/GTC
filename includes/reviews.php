@@ -317,11 +317,11 @@ function review_share_links(string $message, string $link, string $phone = '', s
     $short = trim(str_replace($link, '', $message));   // Telegram ajoute le lien lui-même
     return [
         'whatsapp' => ['WhatsApp', 'whatsapp', 'https://wa.me/' . $intl . '?text=' . rawurlencode($message)],
-        'gmail'    => ['Gmail',    'mail',     'https://mail.google.com/mail/?view=cm&fs=1&to=' . rawurlencode($email) . '&su=' . rawurlencode(REVIEW_INVITE_SUBJECT) . '&body=' . rawurlencode($message)],
+        'gmail'    => ['Gmail',    'gmail',    'https://mail.google.com/mail/?view=cm&fs=1&to=' . rawurlencode($email) . '&su=' . rawurlencode(REVIEW_INVITE_SUBJECT) . '&body=' . rawurlencode($message)],
         'email'    => ['E-mail',   'send',     'mailto:' . rawurlencode($email) . '?subject=' . rawurlencode(REVIEW_INVITE_SUBJECT) . '&body=' . rawurlencode($message)],
         'sms'      => ['SMS',      'phone',    'sms:' . ($intl ? '+' . $intl : '') . '?body=' . rawurlencode($message)],
-        'telegram' => ['Telegram', 'send',     'https://t.me/share/url?url=' . rawurlencode($link) . '&text=' . rawurlencode($short)],
-        'facebook' => ['Facebook', 'globe',    'https://www.facebook.com/sharer/sharer.php?u=' . rawurlencode($link)],
+        'telegram' => ['Telegram', 'telegram', 'https://t.me/share/url?url=' . rawurlencode($link) . '&text=' . rawurlencode($short)],
+        'facebook' => ['Facebook', 'facebook', 'https://www.facebook.com/sharer/sharer.php?u=' . rawurlencode($link)],
     ];
 }
 

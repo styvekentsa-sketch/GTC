@@ -327,6 +327,9 @@ p + p {
   height: 1.125em;
 }
 
+/* Logo d'un réseau : plus grand qu'une icône au trait, pour rester lisible */
+.icon.icon--brand { width: 1.5em; height: 1.5em; }
+
 /* Principal : bleu marine */
 .btn--primary {
   background-color: var(--color-navy-900);
@@ -2653,25 +2656,17 @@ select.fx__select {
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--color-border);
   border-radius: 50%;
-  color: var(--color-navy-800);
-  transition: color var(--transition), background-color var(--transition), border-color var(--transition);
+  transition: transform var(--transition);
 }
 
-.social__link svg {
-  width: 16px;
-  height: 16px;
+/* Vrais logos (includes/icons.php) : le dessin remplit le bouton */
+.social__link .icon--brand {
+  width: 86%;
+  height: 86%;
 }
 
-/* Couleur de marque au survol (liens configurés uniquement) */
-a.social__link:hover,
-a.social__link:focus-visible { color: var(--color-white); border-color: transparent; }
-a.social__link--facebook:hover,  a.social__link--facebook:focus-visible  { background-color: #1877F2; }
-a.social__link--linkedin:hover,  a.social__link--linkedin:focus-visible  { background-color: #0A66C2; }
-a.social__link--instagram:hover, a.social__link--instagram:focus-visible { background-color: #E1306C; }
-a.social__link--youtube:hover,   a.social__link--youtube:focus-visible   { background-color: #FF0000; }
-a.social__link--twitter:hover,   a.social__link--twitter:focus-visible   { background-color: #000000; }
+a.social__link:hover { transform: translateY(-2px); }
 
 /* Page Contact : bloc « Suivez-nous » du panneau d'adresse */
 .map-panel__social {
@@ -2721,10 +2716,6 @@ a.social__link--twitter:hover,   a.social__link--twitter:focus-visible   { backg
 
 .social--footer { margin-bottom: var(--space-5); }
 
-.social--footer .social__link {
-  border-color: var(--color-navy-700);
-  color: var(--color-slate-300);
-}
 
 
 /* ==========================================================================
@@ -4637,13 +4628,14 @@ a.social__link--twitter:hover,   a.social__link--twitter:focus-visible   { backg
 /* WhatsApp flottant : mobile et tablette uniquement — sur ordinateur, le bouton « WhatsApp / Contact » de l'en-tête est toujours visible */
 .floater--wa { display: none; padding: 0 var(--space-5); background-color: #25D366; color: #0B3D1E; font-size: var(--fs-sm); }
 @media (max-width: 991.98px) { .floater--wa { display: inline-flex; } }
-.floater--wa .icon { font-size: 1.5rem; }
+.floater--wa .icon { width: 30px; height: 30px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
 .floater--top { width: 44px; min-width: 44px; height: 44px; background-color: var(--color-navy-900); color: var(--color-white); }
 .floater--top .icon { transform: rotate(-90deg); }
 .floater--top[hidden] { display: none; }
 @media (max-width: 767.98px) {
   .floaters { right: var(--space-4); bottom: var(--space-4); }
   .floater--wa { width: 54px; height: 54px; padding: 0; }
+  .floater--wa .icon { width: 54px; height: 54px; box-shadow: none; }
   .floater--wa .floater__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media print { .floaters { display: none !important; } }

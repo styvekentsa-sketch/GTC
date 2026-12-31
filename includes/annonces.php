@@ -34,7 +34,6 @@ const ANNONCE_TRANSITIONS = [
 
 /** Contrôles avant publication cochés à la main (deux autres sont automatiques : approbation et date prévue). */
 const ANNONCE_CHECKLIST = [
-    'textes'      => 'Les trois textes sont relus (orthographe, ton, année)',
     'visuel'      => 'Le visuel est vérifié dans chaque format',
     'coordonnees' => 'Le site et les coordonnées affichés sont exacts',
     'canaux'      => 'Les comptes WhatsApp, LinkedIn, Facebook et Instagram sont accessibles',
@@ -42,6 +41,13 @@ const ANNONCE_CHECKLIST = [
 
 /** Actions faites dans le navigateur, notées dans le journal de la section. */
 const ANNONCE_LOGGABLE = ['copy' => 'Copie', 'export' => 'Export', 'share' => 'Partage'];
+
+/** Réseaux du panneau « Envoyer l'annonce » (logos : includes/icons.php). Texte, format et étapes : CHANNELS dans annonces.js. */
+const ANNONCE_CANAUX = ['whatsapp' => 'WhatsApp', 'facebook' => 'Facebook', 'instagram' => 'Instagram', 'linkedin' => 'LinkedIn', 'x' => 'X', 'gmail' => 'Gmail'];
+
+/** Décorations du flyer, à cocher (dessin : DECORS dans assets/js/annonces-studio.js). */
+const ANNONCE_DECORS = ['feux' => 'Feux d\'artifice', 'confettis' => 'Confettis', 'etoiles' => 'Étoiles', 'ballons' => 'Ballons',
+                        'guirlande' => 'Guirlande lumineuse', 'serpentins' => 'Serpentins'];
 
 const ANNONCE_SOURCES    = ['valide', 'original', 'perso'];
 const ANNONCE_RATIOS     = ['portrait', 'carre', 'banniere', 'large'];
@@ -79,7 +85,7 @@ function annonce_defaults(): array
             ],
         ],
         'visuel' => ['source' => 'valide', 'fichier' => '', 'nom' => '', 'ajust' => 'contain', 'marge' => 0, 'cadre' => false,
-                     'ratio' => 'portrait', 'filigrane' => 'aucun'],
+                     'ratio' => 'portrait', 'filigrane' => 'aucun'] + array_fill_keys(array_keys(ANNONCE_DECORS), false),
     ];
 }
 
@@ -128,7 +134,8 @@ function annonce_clean(array $in): array
                      'ajust' => $pick($vis['ajust'] ?? '', ['contain', 'cover'], 'contain'),
                      'marge' => max(0, min(15, (int) ($vis['marge'] ?? 0))), 'cadre' => !empty($vis['cadre']),
                      'ratio' => $pick($vis['ratio'] ?? '', ANNONCE_RATIOS, 'portrait'),
-                     'filigrane' => $pick($vis['filigrane'] ?? '', ANNONCE_FILIGRANES, 'aucun')],
+                     'filigrane' => $pick($vis['filigrane'] ?? '', ANNONCE_FILIGRANES, 'aucun')]
+                     + array_map(fn ($k) => !empty($vis[$k]), array_combine(array_keys(ANNONCE_DECORS), array_keys(ANNONCE_DECORS))),
     ];
 }
 
@@ -185,6 +192,36 @@ function annonce_approved(int $id): ?array
 {
     $s = db_value("SELECT snapshot FROM annonces_journal WHERE annonce_id = ? AND action = 'approved' AND snapshot IS NOT NULL ORDER BY id DESC LIMIT 1", [$id]);
     return $s ? annonce_clean((array) json_decode((string) $s, true)) : null;
+}
+
+/**
+ * Contenu public de la carte de vœux (voeux.php) : dernière version approuvée, sinon texte d'origine.
+ * Lecture seule ; base indisponible ou module jamais ouvert : texte d'origine.
+ */
+function annonce_card(): array
+{
+    $d = null;
+    try {
+        $id = (int) db_value('SELECT id FROM annonces WHERE slug = ?', [ANNONCE_CAMPAGNE]);
+        $d  = $id ? annonce_approved($id) : null;
+    } catch (Throwable) {
+        // texte d'origine
+    }
+    $d ??= annonce_defaults();
+    $vars = $d['vars'] + ['entreprise' => GTC_NAME, 'site' => GTC_WEBSITE, 'telephone' => GTC_PHONE];
+    // Même règle que fill() dans annonces.js : une variable inconnue perd ses accolades
+    $text = (string) preg_replace_callback('/\{\{\s*([^{}]*?)\s*\}\}/u', fn ($m) => $vars[mb_strtolower($m[1])] ?? $m[1], $d['textes']['institutionnelle']['corps']);
+    $v    = $d['visuel'];
+    $path = 'assets/img/annonces/';
+    $own  = $v['source'] === 'perso' && $v['fichier'] !== '' ? 'image.php?d=annonces&f=' . rawurlencode($v['fichier']) : null;
+    $orig = $v['source'] === 'original' ? $path . 'voeux-2027-original.jpg' : null;
+    return [
+        'vars'   => $vars,
+        'text'   => trim($text),
+        'image'  => site_root() . ($own ?? $orig ?? $path . 'voeux-2027-portrait.svg'),
+        'share'  => seo_url($own ?? $orig ?? $path . 'voeux-2027-banniere.png'),   // aperçu du lien dans WhatsApp
+        'banner' => !$own && !$orig,
+    ];
 }
 
 /** Adresse d'une image envoyée, vue depuis le Dashboard ; '' si absente. */
